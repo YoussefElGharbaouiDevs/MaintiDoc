@@ -6,7 +6,7 @@ import secrets
 import time
 from pathlib import Path
 
-from security import DENIED, ROLES, account_fields, fingerprint, record, registry
+from maintidoc.security import DENIED, ROLES, account_fields, fingerprint, record, registry
 
 
 def _installation(db):

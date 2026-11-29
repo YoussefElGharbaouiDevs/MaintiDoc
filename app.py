@@ -17,21 +17,20 @@ from langgraph.types import Command
 from langsmith import tracing_context
 from PIL import Image, ImageOps
 
-from extraction import parse_pdf
-from maintenance import EQUIPMENT, approve
-from maintenance_client import call_tool
-from manuals import bundled_manual, check_manual, list_manuals, read_manual, save_manual
-from security import authorize, logout
-from account_ui import account_management, login_screen
-from retrieval import SearchIndex, revision_key
-from workflow import LocalModel, build_graph
+from maintidoc.extraction import parse_pdf
+from maintidoc.maintenance import EQUIPMENT, approve
+from maintidoc.maintenance_client import call_tool
+from maintidoc.manuals import bundled_manual, check_manual, list_manuals, read_manual, save_manual
+from maintidoc.paths import BUNDLED_PDF, PROJECT_ROOT
+from maintidoc.security import authorize, logout
+from maintidoc.account_ui import account_management, login_screen
+from maintidoc.retrieval import SearchIndex, revision_key
+from maintidoc.workflow import LocalModel, build_graph
 
-APP_DIR = Path(__file__).resolve().parent
-DATA_DIR = Path(os.getenv("MAINTIDOC_DATA_DIR", str(APP_DIR / "data"))).resolve()
+DATA_DIR = Path(os.getenv("MAINTIDOC_DATA_DIR", str(PROJECT_ROOT / "data"))).resolve()
 os.environ.setdefault("HF_HOME", str(DATA_DIR / "huggingface"))
 DATABASE = DATA_DIR / "maintenance.sqlite"
 MANUALS = DATA_DIR / "manuals.sqlite"
-DEFAULT_PDF = APP_DIR / "Manuel_Maintenance_SAN_Projet_Integrateur.pdf"
 cached_parse = st.cache_data(show_spinner="Extraction du PDF…")(parse_pdf)
 
 
@@ -134,7 +133,7 @@ if upload is not None:
 elif saved:
     pdf_name, digest = saved
     pdf_data = read_manual(MANUALS, actor, pdf_name, digest)
-elif can_read_maintenance and DEFAULT_PDF.exists():
+elif can_read_maintenance and BUNDLED_PDF.exists():
     pdf_data, pdf_name = bundled_manual(MANUALS, actor)
     st.info(f'Manuel de démonstration chargé : {pdf_name}')
 else:

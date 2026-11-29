@@ -8,13 +8,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import maintenance
-from maintenance_client import call_tool
-from manuals import check_manual, grant_archived, list_manuals, read_manual, save_manual
-from retrieval import SearchIndex, revision_key
-from security import DENIED, SESSION_SECONDS, authorize, disable_account, login_user, logout, set_account
-from workflow import Plan, build_graph
-from test_roadmap import FixtureModels
+from maintidoc import maintenance
+from maintidoc.maintenance_client import call_tool
+from maintidoc.manuals import check_manual, grant_archived, list_manuals, read_manual, save_manual
+from maintidoc.retrieval import SearchIndex, revision_key
+from maintidoc.security import DENIED, SESSION_SECONDS, authorize, disable_account, login_user, logout, set_account
+from maintidoc.workflow import Plan, build_graph
+from tests.test_roadmap import FixtureModels
 
 
 class SecurityTests(unittest.TestCase):
@@ -32,7 +32,7 @@ class SecurityTests(unittest.TestCase):
 
     def test_authentication_expiry_revocation_and_rate_limit(self):
         token = self.account("alice")
-        with patch("security.time.time", return_value=4_000_000_000 + SESSION_SECONDS):
+        with patch("maintidoc.security.time.time", return_value=4_000_000_000 + SESSION_SECONDS):
             with self.assertRaises(PermissionError):
                 authorize(self.db, token, "session")
         for _ in range(5):
@@ -145,7 +145,7 @@ class SecurityTests(unittest.TestCase):
         authorize(self.db, self.account("b"), "generation")
 
     def test_new_pdf_and_ticket_contents_are_encrypted(self):
-        from vault import PREFIX
+        from maintidoc.vault import PREFIX
         token = self.account("a")
         raw = b"private-example-document-contents"
         digest = hashlib.sha256(raw).hexdigest()
@@ -186,7 +186,7 @@ class SecurityTests(unittest.TestCase):
         from streamlit.testing.v1 import AppTest
         self.account("lecteur", "lecteur")
         with patch.dict(os.environ, {"MAINTIDOC_DATA_DIR": str(self.root)}):
-            app = AppTest.from_file("app.py", default_timeout=60).run()
+            app = AppTest.from_file("../app.py", default_timeout=60).run()
             self.assertFalse(app.exception)
             self.assertFalse(app.text_area)
             app.text_input[0].set_value("lecteur")

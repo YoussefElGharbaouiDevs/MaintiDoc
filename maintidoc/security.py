@@ -12,6 +12,8 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from maintidoc.paths import PROJECT_ROOT
+
 SESSION_SECONDS = 8 * 3600
 RETENTION_SECONDS = 30 * 86400
 ROLES = {"lecteur", "technicien"}
@@ -164,7 +166,7 @@ if __name__ == "__main__":
     parser.add_argument("--groupe")
     parser.add_argument("--desactiver", action="store_true")
     args = parser.parse_args()
-    path = Path(os.getenv("MAINTIDOC_DATA_DIR", Path(__file__).resolve().parent / "data")) / "security.sqlite"
+    path = Path(os.getenv("MAINTIDOC_DATA_DIR", PROJECT_ROOT / "data")) / "security.sqlite"
     if args.desactiver:
         disable_account(path, args.login)
         print("Compte désactivé et sessions révoquées.")

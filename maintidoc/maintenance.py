@@ -5,8 +5,8 @@ import sqlite3
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from security import authorize, fingerprint, registry, record
-from vault import seal, unseal
+from maintidoc.security import authorize, fingerprint, registry, record
+from maintidoc.vault import seal, unseal
 
 EQUIPMENT = "SAN-LAB-2000"
 # SAN-MAN-001, page 7. Le manuel ne précise pas le statut de ces incidents.

@@ -1,15 +1,16 @@
 import hashlib
 import io
 import re
-from pathlib import Path
 
 import pymupdf
 from PIL import Image
 
+from maintidoc.paths import PROJECT_ROOT
+
 
 def parse_pdf(data: bytes, source: str, ocr: bool = False, language: str = "fra+eng"):
     doc = pymupdf.open(stream=data, filetype='pdf')
-    data_path = Path(__file__).resolve().parent / "data" / "tessdata"
+    data_path = PROJECT_ROOT / "data" / "tessdata"
     tessdata = str(data_path) if all((data_path / f"{lang}.traineddata").is_file()
                                      for lang in language.split("+")) else None
     digest = hashlib.sha256(data).hexdigest()

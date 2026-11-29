@@ -10,12 +10,12 @@ import numpy as np
 from langgraph.types import Command
 from PIL import Image
 
-import maintenance as service
-from maintenance_client import call_tool
-from security import login_user, set_account
-from manuals import list_manuals, read_manual, save_manual
-from retrieval import SearchIndex, revision_key, select_evidence, version_filter
-from workflow import Plan, Verdict, build_graph, table_definition
+from maintidoc import maintenance as service
+from maintidoc.maintenance_client import call_tool
+from maintidoc.security import login_user, set_account
+from maintidoc.manuals import list_manuals, read_manual, save_manual
+from maintidoc.retrieval import SearchIndex, revision_key, select_evidence, version_filter
+from maintidoc.workflow import Plan, Verdict, build_graph, table_definition
 
 
 class FixtureEncoder:

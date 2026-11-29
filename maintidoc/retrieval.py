@@ -5,7 +5,7 @@ import json
 import gc
 import os
 from pathlib import Path
-from vault import seal, unseal
+from maintidoc.vault import seal, unseal
 import re
 import threading
 import uuid

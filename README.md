@@ -2,6 +2,17 @@
 
 L’application Streamlit accepte une question en français, un manuel PDF et une photo facultative. Elle affiche les preuves consultées et permet de consulter le service de maintenance fictif du SAN-LAB-2000. Le notebook du professeur sert de référence pour le prototype initial.
 
+## Organisation du dépôt
+
+| Emplacement | Contenu |
+| --- | --- |
+| `app.py` | Point d’entrée de l’interface Streamlit. |
+| `maintidoc/` | Modules Python de recherche, workflow, comptes et service MCP. |
+| `tests/` | Tests automatisés du workflow, des droits et de l’inscription. |
+| `examples/` | Notebook du professeur et manuel SAN utilisé par l’application. |
+| `docs/` | Sujet, feuille de route et schémas d’architecture. |
+| `data/` | Données locales créées à l’exécution et exclues de Git. |
+
 ## Démarrer sous Windows
 
 Depuis ce dossier, avec Python 3.11 et uv :
@@ -23,6 +34,8 @@ Après téléchargement de tous les poids, définir `$env:HF_HUB_OFFLINE='1'` da
 Pour générer et vérifier les réponses, démarrer Ollama sur la machine et installer le modèle vision-langage proposé avec `ollama pull qwen2.5vl:3b`. Utiliser « Tester Ollama » dans la barre latérale. Le modèle de 3 milliards de paramètres permet de cibler des ordinateurs plus modestes que la machine du prototype. La variable `MAINTIDOC_MODEL` permet de sélectionner un autre modèle installé. [Ollama pour Windows](https://docs.ollama.com/windows) · [Fiche du modèle](https://ollama.com/library/qwen2.5vl:3b)
 
 ## Les cinq parties
+
+Les modules du tableau se trouvent dans `maintidoc/`, à l’exception de `app.py` à la racine.
 
 | Partie | Fichiers | Fonctionnement |
 | --- | --- | --- |
@@ -59,14 +72,14 @@ Le service écoute sur la boucle locale. Les inscriptions et leur validation se 
 Les commandes suivantes restent disponibles pour l’administration locale :
 
 ```powershell
-.\.venv\Scripts\python.exe security.py lecteur1 --role lecteur --groupe san
-.\.venv\Scripts\python.exe security.py atelier1 --role technicien --groupe atelier
-.\.venv\Scripts\python.exe manuals.py liste
+.\.venv\Scripts\python.exe -m maintidoc.security lecteur1 --role lecteur --groupe san
+.\.venv\Scripts\python.exe -m maintidoc.security atelier1 --role technicien --groupe atelier
+.\.venv\Scripts\python.exe -m maintidoc.manuals liste
 ```
 
-Pour modifier un mot de passe, un groupe ou un rôle, relancer la commande de création avec le même identifiant. Les sessions de ce compte sont révoquées. Pour le désactiver, utiliser `security.py lecteur1 --desactiver`. L’application conserve l’empreinte PBKDF2-HMAC-SHA256 avec sel individuel et 600 000 itérations. Cinq échecs consécutifs bloquent la connexion du compte pendant cinq minutes. Les sessions expirent après huit heures et sont révoquées à la déconnexion. [Stockage des mots de passe, OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+Pour modifier un mot de passe, un groupe ou un rôle, relancer la commande de création avec le même identifiant. Les sessions de ce compte sont révoquées. Pour le désactiver, utiliser `python -m maintidoc.security lecteur1 --desactiver`. L’application conserve l’empreinte PBKDF2-HMAC-SHA256 avec sel individuel et 600 000 itérations. Cinq échecs consécutifs bloquent la connexion du compte pendant cinq minutes. Les sessions expirent après huit heures et sont révoquées à la déconnexion. [Stockage des mots de passe, OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
 
-**Manuels existants.** Le manuel pédagogique fourni est attribué au groupe `san`. Les archives antérieures restent accessibles à l’opérateur dans `manuals.py liste`. Pour rendre une révision visible à un groupe, utiliser `manuals.py attribuer "nom.pdf" EMPREINTE_SHA256 groupe`. Pour retirer cette attribution, utiliser `manuals.py retirer "nom.pdf" EMPREINTE_SHA256 groupe`. Chaque nouvelle importation appartient au groupe du technicien. Le catalogue contrôle l’accès avant extraction, recherche et affichage. Le filtre Qdrant sélectionne une révision propre au groupe. L’ancien index est reconstruit au premier usage. Comme pour tout téléchargement, un utilisateur peut conserver un fichier déjà reçu.
+**Manuels existants.** Le manuel pédagogique fourni est attribué au groupe `san`. Les archives antérieures restent accessibles à l’opérateur avec `python -m maintidoc.manuals liste`. Pour rendre une révision visible à un groupe, utiliser `python -m maintidoc.manuals attribuer "nom.pdf" EMPREINTE_SHA256 groupe`. Pour retirer cette attribution, utiliser `python -m maintidoc.manuals retirer "nom.pdf" EMPREINTE_SHA256 groupe`. Chaque nouvelle importation appartient au groupe du technicien. Le catalogue contrôle l’accès avant extraction, recherche et affichage. Le filtre Qdrant sélectionne une révision propre au groupe. L’ancien index est reconstruit au premier usage. Comme pour tout téléchargement, un utilisateur peut conserver un fichier déjà reçu.
 
 **Journal et secrets.** `data/security.sqlite` conserve l’heure, l’identifiant technique du compte, le type d’événement et la décision. Le journal est limité à 30 jours et purgé à l’écriture du prochain événement. Le corps des documents, questions, photos, réponses, tickets et jetons est exclu du journal applicatif. Pour inspecter les événements localement, lire `SELECT datetime(ts,'unixepoch'), uid, action, allowed FROM audit ORDER BY rowid DESC LIMIT 25`. Les jetons d’accès et d’approbation sont aléatoires et stockés par empreinte. Le serveur MCP relit les droits du compte à chaque appel. Les traces LangSmith sont désactivées pendant l’exécution du graphe.
 
@@ -79,7 +92,7 @@ Pour modifier un mot de passe, un groupe ou un rôle, relancer la commande de cr
 ## Vérification
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest -v test_roadmap test_security test_signup
+.\.venv\Scripts\python.exe -m unittest discover -s tests -t . -v
 ```
 
 Les tests utilisent des bases temporaires, de vrais Qdrant, LangGraph et échanges MCP, ainsi que des sorties de modèle déterministes. Ils vérifient la persistance, l’isolation des révisions, la sélection des preuves, la clarification, les approbations et la protection contre les doublons. La qualité des réponses du modèle se vérifie séparément sur les questions du manuel.

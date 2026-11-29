@@ -6,8 +6,10 @@ import os
 import re
 from contextlib import closing
 from pathlib import Path
-from security import authorize, registry, record, DENIED
-from vault import seal, unseal, PREFIX
+
+from maintidoc.paths import BUNDLED_PDF, PROJECT_ROOT
+from maintidoc.security import authorize, registry, record, DENIED
+from maintidoc.vault import seal, unseal, PREFIX
 
 
 def _archive(path, group, name, digest, content):
@@ -35,7 +37,7 @@ def save_manual(path, token, name, digest, content):
 
 def bundled_manual(path, token):
     actor = authorize(path, token, "document.read", group="san")
-    source = Path(__file__).resolve().with_name("Manuel_Maintenance_SAN_Projet_Integrateur.pdf")
+    source = BUNDLED_PDF
     content = source.read_bytes()
     _archive(path, actor.group, source.name, hashlib.sha256(content).hexdigest(), content)
     return content, source.name
@@ -100,7 +102,7 @@ if __name__ == "__main__":
         action.add_argument("sha256")
         action.add_argument("groupe")
     args = parser.parse_args()
-    archive = Path(os.getenv("MAINTIDOC_DATA_DIR", Path(__file__).resolve().parent / "data")) / "manuals.sqlite"
+    archive = Path(os.getenv("MAINTIDOC_DATA_DIR", PROJECT_ROOT / "data")) / "manuals.sqlite"
     if not archive.is_file():
         parser.exit(message="Archive vide.\n")
     if args.command == "liste":

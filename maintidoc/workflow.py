@@ -13,7 +13,7 @@ from ollama import Client
 from PIL import Image
 from pydantic import BaseModel, Field, ValidationError
 
-from maintenance import EQUIPMENT
+from maintidoc.maintenance import EQUIPMENT
 
 
 class Answer(BaseModel):

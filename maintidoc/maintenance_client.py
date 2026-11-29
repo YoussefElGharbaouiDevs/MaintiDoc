@@ -7,13 +7,16 @@ from pathlib import Path
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
+from maintidoc.paths import PROJECT_ROOT
+
 
 async def _call(path, actor, name, arguments):
     env = {"MAINTIDOC_SESSION": actor, "MAINTIDOC_DB": str(Path(path).resolve())}
     if os.getenv("MAINTIDOC_DATA_KEY"):
         env["MAINTIDOC_DATA_KEY"] = os.environ["MAINTIDOC_DATA_KEY"]
     params = StdioServerParameters(command=sys.executable,
-                                   args=[str(Path(__file__).with_name("maintenance_server.py").resolve())],
+                                   args=["-m", "maintidoc.maintenance_server"],
+                                   cwd=str(PROJECT_ROOT),
                                    env=env)
     async with stdio_client(params) as (reader, writer):
         async with ClientSession(reader, writer) as session:

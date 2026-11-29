@@ -3,7 +3,7 @@ import os
 
 from mcp.server.fastmcp import FastMCP
 
-import maintenance
+from maintidoc import maintenance
 
 server = FastMCP("MaintiDoc maintenance")
 

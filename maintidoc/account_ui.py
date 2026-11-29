@@ -1,7 +1,7 @@
 import streamlit as st
 
-import signup
-from security import login_user
+from maintidoc import signup
+from maintidoc.security import login_user
 
 
 def _local_installation():
