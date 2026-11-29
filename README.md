@@ -1,0 +1,85 @@
+# MaintiDoc · Feuille de route, parties 1 à 5
+
+L’application Streamlit accepte une question en français, un manuel PDF et une photo facultative. Elle affiche les preuves consultées et permet de consulter le service de maintenance fictif du SAN-LAB-2000. Le notebook du professeur sert de référence pour le prototype initial.
+
+## Démarrer sous Windows
+
+Depuis ce dossier, avec Python 3.11 et uv :
+
+```powershell
+uv venv --python 3.11 .venv
+uv pip install --python .venv/Scripts/python.exe -r requirements.txt
+.\.venv\Scripts\python.exe -m streamlit run app.py
+```
+
+Dans le navigateur, choisir **Créer un compte**, saisir un identifiant et confirmer le mot de passe. Sur une installation locale vide, ce premier compte devient technicien SAN et gère les inscriptions. Les utilisateurs suivants soumettent une demande. Dans la barre latérale, l’administrateur ouvre **Inscriptions en attente**, attribue le rôle et le groupe, puis approuve la demande. L’utilisateur peut alors se connecter.
+
+Si des comptes existaient déjà avant cette mise à jour, l’opérateur utilise une seule fois le sélecteur de fichier intégré pour établir qui gère les inscriptions. Pour conserver son compte actuel, il se connecte et ouvre **Activer la gestion des comptes**. Pour créer un nouveau compte administrateur, il ouvre **Créer un compte → Configurer le premier administrateur**. Il sélectionne le fichier local `data/activation-maintidoc.txt` à l’emplacement affiché. Le fichier est supprimé après activation.
+
+La consultation directe de l’historique et des tickets fonctionne après connexion au groupe SAN. La première indexation télécharge les modèles de recherche publics dans `data/huggingface` (plusieurs Go). Les prochaines recherches réutilisent les poids et les vecteurs locaux.
+
+Après téléchargement de tous les poids, définir `$env:HF_HUB_OFFLINE='1'` dans PowerShell avant de lancer Streamlit pour travailler hors connexion.
+
+Pour générer et vérifier les réponses, démarrer Ollama sur la machine et installer le modèle vision-langage proposé avec `ollama pull qwen2.5vl:3b`. Utiliser « Tester Ollama » dans la barre latérale. Le modèle de 3 milliards de paramètres permet de cibler des ordinateurs plus modestes que la machine du prototype. La variable `MAINTIDOC_MODEL` permet de sélectionner un autre modèle installé. [Ollama pour Windows](https://docs.ollama.com/windows) · [Fiche du modèle](https://ollama.com/library/qwen2.5vl:3b)
+
+## Les cinq parties
+
+| Partie | Fichiers | Fonctionnement |
+| --- | --- | --- |
+| 1. Stockage vectoriel | `retrieval.py` | Deux collections Qdrant persistantes stockent les vecteurs texte et image. Chaque élément conserve le document, son empreinte, la page, le type et son identifiant. Une réimportation identique réutilise les points. Une modification crée une révision isolée. La recherche porte sur la révision du manuel sélectionné. |
+| 2. Recherche multimodale | `extraction.py`, `retrieval.py`, `workflow.py` | Extraction de passages, lignes de tableaux avec leurs en-têtes, images originales et OCR facultatif. BGE-M3 recherche le texte, un cross-encoder multilingue reclasse les résultats, et CLIP recherche les figures à partir du français ou d’une photo. La fusion RRF regroupe les rangs par page. Le code contrôle les références et demande au modèle de vérifier les affirmations avec les seules sources citées. Ce second avis reste à évaluer humainement. |
+| 3. Orchestration | `workflow.py`, `app.py` | Le graphe LangGraph planifie les lectures, consulte les outils utiles, recherche les preuves, génère puis vérifie. Une réponse insuffisamment étayée déclenche au plus une recherche élargie. Le graphe peut demander une précision, terminer ou suspendre un brouillon pour approbation. LangChain prépare le contexte transmis au modèle. |
+| 4. MCP et tickets | `maintenance_server.py`, `maintenance_client.py`, `maintenance.py` | Le client lance un serveur MCP local en stdio. Il expose `get_equipment_history`, `get_open_tickets` et `create_ticket`. SQLite conserve les tickets et lie chaque approbation à la session, à l’équipement, au titre et à la description exacts. Rejouer une approbation renvoie le même numéro de ticket. |
+| 5. Sécurité et gouvernance | `security.py`, `vault.py`, `manuals.py`, `maintenance.py` | Authentification, rôles et groupes, contrôle serveur, chiffrement et journal minimal. |
+
+Le mode Qdrant embarqué convient à une application Streamlit locale. Les PDF indexés sont archivés dans `data/manuals.sqlite`. La liste « Manuel à consulter » permet de rouvrir une révision après redémarrage. Pour utiliser un serveur Qdrant existant, définir `QDRANT_URL` avant de démarrer l’application. Les vecteurs sont alors écrits sur ce serveur. L’option OCR utilise le moteur intégré à PyMuPDF et les fichiers `fra.traineddata` et `eng.traineddata` dans `data/tessdata`, ou une installation Tesseract configurée via `TESSDATA_PREFIX`. [Fichiers de langue officiels](https://github.com/tesseract-ocr/tessdata_fast)
+
+## Scénario à montrer au professeur
+
+1. Lancer « Indexer et rechercher » avec « Que signifie AL-01 sur le SAN-LAB 2000 ? ». Comparer les preuves à la page 5 du manuel. Le tableau associe AL-01 à un chemin Fibre Channel dégradé.
+2. Demander « Que signifie AL-01 ? Consulte les interventions sur la fabric A et prépare un ticket. » Générer la réponse et examiner ses références ainsi que la lecture MCP. L’incident historique correspondant est INC-104.
+3. Examiner le titre, l’équipement et la description du brouillon. Vérifier les tickets ouverts avant l’approbation, approuver le contenu affiché, puis consulter à nouveau la liste.
+4. Essayer « Quelle est la cause exacte de ce voyant orange ? » avec une photo sans code lisible. Vérifier que la réponse demande une précision et comparer son interprétation à la figure 04.
+
+Sur CPU, la génération et la vérification avec une figure peuvent prendre plusieurs minutes. Les figures originales restent disponibles dans l’interface. Le modèle reçoit une copie redimensionnée. Pour une question textuelle demandant la définition d’un code exact, le graphe reproduit directement la ligne du tableau. Cette lecture exige une seule ligne correspondante parmi les preuves et vérifie sur la couverture tout équipement nommé dans la question. Les questions accompagnées d’une photo passent par le modèle vision-langage.
+
+Les quatre incidents historiques proviennent de la page 7 du manuel. Les tickets ouverts sont ceux créés dans la démonstration. Le registre SQLite persiste après redémarrage. La session Streamlit conserve le brouillon en attente tant qu’elle reste active. La session authentifiée représente un compte local avec un rôle et un groupe.
+
+## Partie 5 — Comptes, documents et confidentialité
+
+Le service écoute sur la boucle locale. Les inscriptions et leur validation se font depuis le navigateur. Choisir des identifiants fictifs et un mot de passe distinct d’au moins 12 caractères.
+
+| Droit | Lecteur | Technicien |
+| --- | --- | --- |
+| Lire, rechercher et télécharger les manuels attribués à son groupe | Oui | Oui |
+| Importer un document pour son groupe | — | Oui |
+| Lire l’historique et les tickets du SAN-LAB-2000 | Groupe `san` | Groupe `san` |
+| Approuver puis créer un ticket du SAN-LAB-2000 | — | Groupe `san` |
+
+Les commandes suivantes restent disponibles pour l’administration locale :
+
+```powershell
+.\.venv\Scripts\python.exe security.py lecteur1 --role lecteur --groupe san
+.\.venv\Scripts\python.exe security.py atelier1 --role technicien --groupe atelier
+.\.venv\Scripts\python.exe manuals.py liste
+```
+
+Pour modifier un mot de passe, un groupe ou un rôle, relancer la commande de création avec le même identifiant. Les sessions de ce compte sont révoquées. Pour le désactiver, utiliser `security.py lecteur1 --desactiver`. L’application conserve l’empreinte PBKDF2-HMAC-SHA256 avec sel individuel et 600 000 itérations. Cinq échecs consécutifs bloquent la connexion du compte pendant cinq minutes. Les sessions expirent après huit heures et sont révoquées à la déconnexion. [Stockage des mots de passe, OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+
+**Manuels existants.** Le manuel pédagogique fourni est attribué au groupe `san`. Les archives antérieures restent accessibles à l’opérateur dans `manuals.py liste`. Pour rendre une révision visible à un groupe, utiliser `manuals.py attribuer "nom.pdf" EMPREINTE_SHA256 groupe`. Pour retirer cette attribution, utiliser `manuals.py retirer "nom.pdf" EMPREINTE_SHA256 groupe`. Chaque nouvelle importation appartient au groupe du technicien. Le catalogue contrôle l’accès avant extraction, recherche et affichage. Le filtre Qdrant sélectionne une révision propre au groupe. L’ancien index est reconstruit au premier usage. Comme pour tout téléchargement, un utilisateur peut conserver un fichier déjà reçu.
+
+**Journal et secrets.** `data/security.sqlite` conserve l’heure, l’identifiant technique du compte, le type d’événement et la décision. Le journal est limité à 30 jours et purgé à l’écriture du prochain événement. Le corps des documents, questions, photos, réponses, tickets et jetons est exclu du journal applicatif. Pour inspecter les événements localement, lire `SELECT datetime(ts,'unixepoch'), uid, action, allowed FROM audit ORDER BY rowid DESC LIMIT 25`. Les jetons d’accès et d’approbation sont aléatoires et stockés par empreinte. Le serveur MCP relit les droits du compte à chaque appel. Les traces LangSmith sont désactivées pendant l’exécution du graphe.
+
+**Chiffrement.** Les PDF nouvellement archivés, les contenus des points des nouveaux index et le titre et la description des nouveaux tickets sont chiffrés avec Fernet. Sur Windows, DPAPI protège la clé pour le compte Windows qui exécute l’application. Sauvegarder `data/vault.sqlite` avec les données et prévoir la restauration du profil Windows associé. Autre possibilité, obligatoire hors Windows : injecter dès la première exécution une clé Fernet valide dans `MAINTIDOC_DATA_KEY` depuis un gestionnaire de secrets. Garder la même clé pour relire les données. Pour Qdrant distant utiliser HTTPS et injecter `QDRANT_API_KEY` si nécessaire. Les noms de fichiers, vecteurs numériques, anciennes données et sauvegardes peuvent encore être lisibles sur disque. Protéger le volume et les sauvegardes, restreindre les droits système au compte opérateur et appliquer la durée de conservation du projet. Utiliser des données fictives ou anonymisées pour la démonstration.
+
+**Sources non fiables et budgets.** Le plan des outils précède la lecture des PDF, de l’OCR et des résultats MCP. Ces données restent dans le contexte documentaire. Le modèle de réponse dispose uniquement du catalogue des preuves et des images autorisées. La création d’un ticket exige une approbation explicite même si une source contient une consigne. Une seule génération est admise par processus, avec au plus 20 générations et 60 recherches manuelles par compte sur une heure glissante. Le graphe limite les lectures MCP à deux et la création à un appel par parcours nominal. L’inférence est bornée en appels, contexte, tokens et dimensions d’image. Le budget des appels Ollama est fixé à 360 secondes pour ce prototype CPU ; les opérations d’extraction ou d’encodage déjà lancées ne sont pas interrompues par cette limite. Les 60 secondes proposées dans le sujet restent une cible de performance à évaluer.
+
+**Démonstration.** Importer un PDF avec le technicien du groupe `atelier`. Se déconnecter et vérifier que le lecteur SAN ne voit que ses révisions autorisées. Vérifier qu’il peut lire l’historique et n’a pas accès à l’approbation. Les tests ci-dessous exercent aussi les refus côté serveur avec de vraies sessions et un vrai sous-processus MCP.
+
+## Vérification
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest -v test_roadmap test_security test_signup
+```
+
+Les tests utilisent des bases temporaires, de vrais Qdrant, LangGraph et échanges MCP, ainsi que des sorties de modèle déterministes. Ils vérifient la persistance, l’isolation des révisions, la sélection des preuves, la clarification, les approbations et la protection contre les doublons. La qualité des réponses du modèle se vérifie séparément sur les questions du manuel.

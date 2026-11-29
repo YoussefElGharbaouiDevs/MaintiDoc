@@ -1,0 +1,35 @@
+import asyncio
+import json
+import sys
+import os
+from pathlib import Path
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+
+async def _call(path, actor, name, arguments):
+    env = {"MAINTIDOC_SESSION": actor, "MAINTIDOC_DB": str(Path(path).resolve())}
+    if os.getenv("MAINTIDOC_DATA_KEY"):
+        env["MAINTIDOC_DATA_KEY"] = os.environ["MAINTIDOC_DATA_KEY"]
+    params = StdioServerParameters(command=sys.executable,
+                                   args=[str(Path(__file__).with_name("maintenance_server.py").resolve())],
+                                   env=env)
+    async with stdio_client(params) as (reader, writer):
+        async with ClientSession(reader, writer) as session:
+            await session.initialize()
+            result = await session.call_tool(name, arguments)
+            if result.isError:
+                raise RuntimeError(" | ".join(item.text for item in result.content if item.type == "text"))
+            if result.structuredContent is not None:
+                return result.structuredContent
+            for item in result.content:
+                if item.type == "text":
+                    decoded = json.loads(item.text)
+                    if isinstance(decoded, dict):
+                        return decoded
+            raise ValueError("Réponse MCP sans objet JSON.")
+
+
+def call_tool(path, actor, name, arguments):
+    return asyncio.run(_call(path, actor, name, arguments))
