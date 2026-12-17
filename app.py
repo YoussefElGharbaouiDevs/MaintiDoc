@@ -1,4 +1,4 @@
-"""MaintiDoc — assistant documentaire et service de maintenance de démonstration."""
+"""Interface Streamlit : assistant documentaire et service MCP du domaine actif (config/domain.yaml)."""
 import hashlib
 import base64
 import html
@@ -18,15 +18,18 @@ from langsmith import tracing_context
 from PIL import Image, ImageOps
 
 from maintidoc.extraction import parse_pdf
-from maintidoc.maintenance import EQUIPMENT, approve
+from maintidoc.domain import load_domain
+from maintidoc.maintenance import approve
 from maintidoc.maintenance_client import call_tool
 from maintidoc.manuals import bundled_manual, check_manual, list_manuals, read_manual, save_manual
-from maintidoc.paths import BUNDLED_PDF, PROJECT_ROOT
-from maintidoc.security import authorize, logout
+from maintidoc.paths import PROJECT_ROOT
+from maintidoc.security import ANALYST, authorize, logout
 from maintidoc.account_ui import account_management, login_screen
 from maintidoc.retrieval import SearchIndex, revision_key
 from maintidoc.workflow import LocalModel, build_graph
 
+DOMAIN = load_domain()
+SERVICE = DOMAIN.service
 DATA_DIR = Path(os.getenv("MAINTIDOC_DATA_DIR", str(PROJECT_ROOT / "data"))).resolve()
 os.environ.setdefault("HF_HOME", str(DATA_DIR / "huggingface"))
 DATABASE = DATA_DIR / "maintenance.sqlite"
@@ -62,9 +65,9 @@ def protected_download(label, content, name, mime):
                     f'{html.escape(label)}</a>', height=32)
 
 
-st.set_page_config(page_title="MaintiDoc | SAN", page_icon="🗂️", layout="wide")
-page_title = "MaintiDoc · Assistant documentaire SAN"
-page_caption = "Recherche documentaire, historique et tickets de démonstration."
+st.set_page_config(page_title=DOMAIN.page_title, page_icon="🗂️", layout="wide")
+page_title = DOMAIN.title
+page_caption = DOMAIN.caption
 if "actor" in st.session_state:
     try:
         identity = authorize(DATABASE, st.session_state.actor, "session")
@@ -86,8 +89,8 @@ if "actor" not in st.session_state:
 st.title(page_title)
 st.caption(page_caption)
 actor = st.session_state.actor
-can_import = identity.role == "technicien"
-can_read_maintenance = identity.group == "san"
+can_import = identity.role == ANALYST
+can_read_maintenance = identity.group == SERVICE.group
 can_ticket = can_import and can_read_maintenance
 tool = partial(call_tool, DATABASE, st.session_state.actor)
 
@@ -122,7 +125,7 @@ upload = st.file_uploader('Importer un manuel PDF', type=['pdf']) if can_import 
 archived = list_manuals(MANUALS, actor)
 saved = None
 if archived and upload is None:
-    saved = st.selectbox("Manuel à consulter", ([None] if can_read_maintenance else []) + archived,
+    saved = st.selectbox("Manuel à consulter", ([None] if identity.group == DOMAIN.corpus.group else []) + archived,
                          format_func=lambda item: f"{item[0]} · {item[1][:10]}" if item else "Manuel de démonstration")
 if upload is not None:
     if upload.size > 25 * 1024**2:
@@ -133,11 +136,11 @@ if upload is not None:
 elif saved:
     pdf_name, digest = saved
     pdf_data = read_manual(MANUALS, actor, pdf_name, digest)
-elif can_read_maintenance and BUNDLED_PDF.exists():
+elif identity.group == DOMAIN.corpus.group and DOMAIN.corpus.path.exists():
     pdf_data, pdf_name = bundled_manual(MANUALS, actor)
     st.info(f'Manuel de démonstration chargé : {pdf_name}')
 else:
-    st.info('Aucun manuel disponible pour ce groupe. Un technicien peut en importer un.')
+    st.info(f'Aucun manuel disponible pour ce groupe. Un compte {ANALYST} peut en importer un.')
     st.stop()
 
 pdf_hash = hashlib.sha256(pdf_data).hexdigest()
@@ -157,12 +160,12 @@ with st.expander('Inventaire des éléments extraits', expanded=False):
 
 col1, col2 = st.columns([3,2])
 with col1:
-    question = st.text_area('Question du technicien', value='Que signifie le voyant orange sur le SAN-LAB 2000 ?', height=95, max_chars=2000)
+    question = st.text_area(DOMAIN.ui.question_label, value=DOMAIN.ui.default_question, height=95, max_chars=2000)
 with col2:
-    visual_query = st.text_input('Précision visuelle facultative', placeholder='Voyant orange sur la façade', max_chars=500)
+    visual_query = st.text_input('Précision visuelle facultative', placeholder=DOMAIN.ui.visual_placeholder, max_chars=500)
     st.caption('CLIP utilise la question si ce champ est vide.')
 
-photo_upload = st.file_uploader("Photo du technicien", type=["jpg", "jpeg", "png", "webp"])
+photo_upload = st.file_uploader(DOMAIN.ui.photo_label, type=["jpg", "jpeg", "png", "webp"])
 photo = None
 if photo_upload:
     try:
@@ -180,12 +183,11 @@ if photo_upload:
         st.error(f"Photo illisible : {exc}")
         st.stop()
 
-with st.expander(f"Service de maintenance · {EQUIPMENT}"):
-    for name, label in [("get_equipment_history", "Consulter l’historique"),
-                        ("get_open_tickets", "Voir les tickets ouverts")]:
+with st.expander(f"{SERVICE.label} · {SERVICE.target}"):
+    for name, label in SERVICE.reads.items():
         if st.button(label, disabled=not can_read_maintenance):
             try:
-                result = tool(name, {"equipment_id": EQUIPMENT})
+                result = tool(name, SERVICE.arguments)
                 rows = result.get("interventions", result.get("tickets", []))
                 if rows:
                     st.dataframe(rows, hide_index=True)
@@ -194,12 +196,9 @@ with st.expander(f"Service de maintenance · {EQUIPMENT}"):
             except Exception as exc:
                 st.error(f"Service MCP indisponible : {exc}")
 
-reads = []
-if st.checkbox("Consulter l’historique dans cette réponse", disabled=not can_read_maintenance):
-    reads.append("get_equipment_history")
-if st.checkbox("Consulter les tickets ouverts dans cette réponse", disabled=not can_read_maintenance):
-    reads.append("get_open_tickets")
-want_ticket = st.checkbox("Préparer un ticket pour le SAN-LAB-2000 après vérification", disabled=not can_ticket)
+reads = [name for name, label in SERVICE.reads.items()
+         if st.checkbox(f"{label} dans cette réponse", disabled=not can_read_maintenance)]
+want_ticket = st.checkbox(f"Préparer un ticket pour {SERVICE.target} après vérification", disabled=not can_ticket)
 version = revision_key(pdf_name, pdf_hash, ocr, identity.group)
 signature = (version, question.strip(), visual_query, hashlib.sha256(photo or b"").hexdigest(),
              top_pages, max_images, model_name, ctx, tuple(reads), want_ticket)
@@ -245,7 +244,7 @@ if st.button("Générer la réponse sourcée", type="primary", disabled=not ques
                 authorize(DATABASE, actor, "generation")
                 with tracing_context(enabled=False):
                     result = graph.invoke({"question": question, "reads": reads, "want_ticket": want_ticket,
-                                           "has_photo": bool(photo), "equipment_context": cover}, config)
+                                           "has_photo": bool(photo), "document_context": cover}, config)
             finally:
                 slot.release()
         st.session_state.run = (graph, config)
@@ -274,6 +273,8 @@ if result:
     for note in answer["uncertainties"]:
         st.text(note)
     st.text(f"Recherche(s) : {result['attempt']} · Vérification : {result['reason']}")
+    if result.get("versions"):
+        st.caption("Versions : " + " · ".join(f"{k} {v}" for k, v in result["versions"].items()))
     if answer["status"] == "needs_clarification":
         st.info("Complétez la question ou la photo ci-dessus puis relancez la recherche.")
     for record in result.get("records", []):

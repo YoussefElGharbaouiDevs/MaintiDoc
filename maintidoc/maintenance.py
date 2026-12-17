@@ -1,14 +1,15 @@
-"""Registre local des interventions et approbations de la démonstration SAN."""
+"""Registre local des interventions et approbations du service de démonstration (domaine SAN)."""
 import json
 import secrets
 import sqlite3
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from maintidoc.domain import load_domain
 from maintidoc.security import authorize, fingerprint, registry, record
 from maintidoc.vault import seal, unseal
 
-EQUIPMENT = "SAN-LAB-2000"
+EQUIPMENT = load_domain().service.target
 # SAN-MAN-001, page 7. Le manuel ne précise pas le statut de ces incidents.
 HISTORY = [
     ("INC-104", "2026-09-18", "Fabric A", "Perte temporaire de chemin HBA1 ; surveillance"),
@@ -19,7 +20,7 @@ HISTORY = [
 
 
 def check_access(path, actor, equipment_id, action):
-    user = authorize(path, actor, action, group="san")
+    user = authorize(path, actor, action, group=load_domain().service.group)
     if equipment_id != EQUIPMENT:
         with registry(path) as db:
             record(db, user.uid, "equipment.access", False)

@@ -1,7 +1,8 @@
 import streamlit as st
 
 from maintidoc import signup
-from maintidoc.security import login_user
+from maintidoc.domain import load_domain
+from maintidoc.security import ANALYST, ROLES, login_user
 
 
 def _local_installation():
@@ -37,7 +38,8 @@ def login_screen(path):
         stage = signup.installation(path)
         proof = None
         if stage == "new" and local:
-            st.caption("Ce premier compte pourra gérer les inscriptions et travailler comme technicien du groupe SAN.")
+            st.caption(f"Ce premier compte pourra gérer les inscriptions et travailler comme {ANALYST} "
+                       f"du groupe {load_domain().default_group}.")
         elif stage == "existing" and local:
             st.caption("Un compte existe déjà sur ce PC. Demandez un accès ou activez la gestion des inscriptions.")
             with st.expander("Configurer le premier administrateur"):
@@ -83,8 +85,8 @@ def account_management(path, token):
         requests = {r["id"]: r["login"] for r in pending}
         selected = st.selectbox("Demande de", list(requests), format_func=requests.get)
         with st.form(f"inscription_{selected}"):
-            role = st.selectbox("Rôle à attribuer", ["lecteur", "technicien"])
-            group = st.text_input("Groupe à attribuer", value="san", max_chars=64)
+            role = st.selectbox("Rôle à attribuer", ROLES)
+            group = st.text_input("Groupe à attribuer", value=load_domain().default_group, max_chars=64)
             accept = st.form_submit_button("Approuver l’inscription")
             reject = st.form_submit_button("Refuser l’inscription")
             if accept or reject:

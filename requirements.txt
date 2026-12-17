@@ -9,4 +9,5 @@ mcp>=1.12,<2
 ollama>=0.5,<1
 pydantic>=2.10,<3
 cryptography>=44,<51
+PyYAML>=6,<7
 pywin32>=308; sys_platform == "win32"

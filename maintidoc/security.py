@@ -12,13 +12,15 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from maintidoc.domain import load_domain
 from maintidoc.paths import PROJECT_ROOT
 
 SESSION_SECONDS = 8 * 3600
 RETENTION_SECONDS = 30 * 86400
-ROLES = {"lecteur", "technicien"}
+EMPLOYEE, ANALYST = "employee", "analyst"
+ROLES = (EMPLOYEE, ANALYST)
+LEGACY_ROLES = {"lecteur": EMPLOYEE, "technicien": ANALYST}
 READ = {"session", "document.read", "document.search", "generation", "search.request"}
-SAN_READ = {"get_equipment_history", "get_open_tickets"}
 DENIED = "Accès refusé ou session expirée."
 
 
@@ -52,6 +54,11 @@ def registry(path):
                 id TEXT PRIMARY KEY, login TEXT UNIQUE NOT NULL, salt BLOB NOT NULL,
                 verifier BLOB NOT NULL, requested INTEGER NOT NULL);
         """)
+        legacy = tuple(LEGACY_ROLES)
+        if db.execute("SELECT 1 FROM users WHERE role IN (?,?) LIMIT 1", legacy).fetchone():
+            for old, new in LEGACY_ROLES.items():
+                db.execute("UPDATE users SET role=? WHERE role=?", (new, old))
+            db.commit()
         yield db
 
 
@@ -139,13 +146,14 @@ def logout(path, token):
 def authorize(path, token, action, group=None):
     """Le serveur relit le rôle et le groupe à partir du secret de session."""
     sid = fingerprint(token or "")
+    service = load_domain().service
     with registry(path) as db:
         row = db.execute("""SELECT u.uid,login,role,team FROM users u JOIN sessions s ON s.uid=u.uid
                            WHERE s.fingerprint=? AND s.expires>?""", (sid, int(time.time()))).fetchone()
         allowed = bool(row and (group is None or row["team"] == group) and (
-            action in READ or (action == "document.import" and row["role"] == "technicien")
-            or (row["team"] == "san" and (action in SAN_READ or
-                (action in {"ticket.approve", "create_ticket"} and row["role"] == "technicien")))))
+            action in READ or (action == "document.import" and row["role"] == ANALYST)
+            or (row["team"] == service.group and (action in service.reads or
+                (action in {"ticket.approve", service.create} and row["role"] == ANALYST)))))
         quotas = {"generation": 20, "search.request": 60}
         if action in quotas and allowed:
             db.execute("BEGIN IMMEDIATE")
@@ -162,7 +170,7 @@ def authorize(path, token, action, group=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Créer ou mettre à jour un compte local MaintiDoc.")
     parser.add_argument("login")
-    parser.add_argument("--role", choices=sorted(ROLES))
+    parser.add_argument("--role", choices=ROLES)
     parser.add_argument("--groupe")
     parser.add_argument("--desactiver", action="store_true")
     args = parser.parse_args()

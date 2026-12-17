@@ -32,7 +32,7 @@ class SignupTests(unittest.TestCase):
         signup.decide(self.db, manager, request, accept=True, group="atelier")
         member = login_user(self.db, waiting, self.pw)
         identity = authorize(self.db, member, "session")
-        self.assertEqual((identity.role, identity.group), ("lecteur", "atelier"))
+        self.assertEqual((identity.role, identity.group), ("employee", "atelier"))
         self.assertIsNone(signup.pending_requests(self.db, member))
         with self.assertRaises(PermissionError):
             signup.decide(self.db, member, request, accept=True)
@@ -45,7 +45,7 @@ class SignupTests(unittest.TestCase):
             signup.pending_requests(self.db, manager)
 
     def test_existing_operator_can_activate_and_decline(self):
-        set_account(self.db, "ancien", self.pw, "lecteur", "atelier")
+        set_account(self.db, "ancien", self.pw, "employee", "atelier")
         token = login_user(self.db, "ancien", self.pw)
         self.assertFalse(signup.register(self.db, "demande", self.pw, local_setup=True))
         proof = signup.prepare_setup_file(self.db)
@@ -60,7 +60,7 @@ class SignupTests(unittest.TestCase):
         self.assertEqual(authorize(self.db, token, "session").group, "atelier")
 
     def test_existing_installation_new_manager_requires_local_proof(self):
-        set_account(self.db, "ancien", self.pw, "technicien", "san")
+        set_account(self.db, "ancien", self.pw, "analyst", "san")
         proof = signup.prepare_setup_file(self.db).read_bytes()
         with self.assertRaises(PermissionError):
             signup.register(self.db, "nouveau", self.pw, local_setup=True, proof=b"incorrect")

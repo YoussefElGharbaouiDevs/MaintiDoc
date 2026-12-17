@@ -7,7 +7,8 @@ import re
 from contextlib import closing
 from pathlib import Path
 
-from maintidoc.paths import BUNDLED_PDF, PROJECT_ROOT
+from maintidoc.domain import load_domain
+from maintidoc.paths import PROJECT_ROOT
 from maintidoc.security import authorize, registry, record, DENIED
 from maintidoc.vault import seal, unseal, PREFIX
 
@@ -36,8 +37,9 @@ def save_manual(path, token, name, digest, content):
 
 
 def bundled_manual(path, token):
-    actor = authorize(path, token, "document.read", group="san")
-    source = BUNDLED_PDF
+    corpus = load_domain().corpus
+    actor = authorize(path, token, "document.read", group=corpus.group)
+    source = corpus.path
     content = source.read_bytes()
     _archive(path, actor.group, source.name, hashlib.sha256(content).hexdigest(), content)
     return content, source.name

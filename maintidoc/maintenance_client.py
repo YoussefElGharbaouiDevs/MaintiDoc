@@ -12,8 +12,9 @@ from maintidoc.paths import PROJECT_ROOT
 
 async def _call(path, actor, name, arguments):
     env = {"MAINTIDOC_SESSION": actor, "MAINTIDOC_DB": str(Path(path).resolve())}
-    if os.getenv("MAINTIDOC_DATA_KEY"):
-        env["MAINTIDOC_DATA_KEY"] = os.environ["MAINTIDOC_DATA_KEY"]
+    for variable in ("MAINTIDOC_DATA_KEY", "MAINTIDOC_DOMAIN"):
+        if os.getenv(variable):
+            env[variable] = os.environ[variable]
     params = StdioServerParameters(command=sys.executable,
                                    args=["-m", "maintidoc.maintenance_server"],
                                    cwd=str(PROJECT_ROOT),

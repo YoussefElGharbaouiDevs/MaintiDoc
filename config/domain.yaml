@@ -1,0 +1,36 @@
+# Active domain: corpus, MCP service, interface wording and prompt versions.
+# Phase 1 keeps the SAN demonstration as the active domain. Phases 2-3 replace the
+# corpus and the tools with the CyberSecAssist ones (docs/CyberSecAssist_Design.md).
+# Another file can be selected with the MAINTIDOC_DOMAIN environment variable.
+name: MaintiDoc
+page_title: "MaintiDoc | SAN"
+title: "MaintiDoc · Assistant documentaire SAN"
+caption: "Recherche documentaire, historique et tickets de démonstration."
+default_group: san
+
+corpus:
+  bundled_document: examples/Manuel_Maintenance_SAN_Projet_Integrateur.pdf
+  group: san
+
+service:
+  label: "Service de maintenance"
+  group: san
+  target_field: equipment_id
+  target: SAN-LAB-2000
+  reads:
+    get_equipment_history: "Consulter l’historique"
+    get_open_tickets: "Voir les tickets ouverts"
+  create: create_ticket
+
+ui:
+  question_label: "Question du technicien"
+  default_question: "Que signifie le voyant orange sur le SAN-LAB 2000 ?"
+  visual_placeholder: "Voyant orange sur la façade"
+  photo_label: "Photo du technicien"
+  clarification: "Pouvez-vous préciser le code d’alarme, le composant ou la question ?"
+
+prompts:
+  plan: plan_v1
+  answer: answer_v1
+  evidence_check: evidence_check_v1
+  boundary: boundary_v1

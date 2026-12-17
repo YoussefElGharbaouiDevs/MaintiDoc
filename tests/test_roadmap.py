@@ -46,8 +46,8 @@ class RoadmapTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
         self.db = self.root / "maintenance.sqlite"
-        set_account(self.db, "technicien", "mot-de-test-fictif", "technicien", "san")
-        self.session = login_user(self.db, "technicien", "mot-de-test-fictif")
+        set_account(self.db, "analyst", "mot-de-test-fictif", "analyst", "san")
+        self.session = login_user(self.db, "analyst", "mot-de-test-fictif")
         self.draft = {"equipment_id": service.EQUIPMENT, "title": "AL-01", "description": "Chemin FC dégradé"}
 
     def test_persistent_indexes_and_revision_isolation(self):

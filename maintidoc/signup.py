@@ -6,7 +6,8 @@ import secrets
 import time
 from pathlib import Path
 
-from maintidoc.security import DENIED, ROLES, account_fields, fingerprint, record, registry
+from maintidoc.domain import load_domain
+from maintidoc.security import ANALYST, DENIED, EMPLOYEE, ROLES, account_fields, fingerprint, record, registry
 
 
 def _installation(db):
@@ -48,7 +49,7 @@ def _valid_proof(path, proof):
 
 
 def register(path, login, password, *, local_setup=False, proof=None):
-    login, _, salt, digest = account_fields(login, password, "lecteur", "san")
+    login, _, salt, digest = account_fields(login, password, EMPLOYEE, load_domain().default_group)
     uid = secrets.token_hex(16)
     with registry(path) as db:
         db.execute("BEGIN IMMEDIATE")
@@ -62,7 +63,7 @@ def register(path, login, password, *, local_setup=False, proof=None):
             raise ValueError("Cet identifiant est indisponible.")
         if bootstrap:
             db.execute("INSERT INTO users(uid,login,salt,verifier,role,team) VALUES(?,?,?,?,?,?)",
-                       (uid, login, salt, digest, "technicien", "san"))
+                       (uid, login, salt, digest, ANALYST, load_domain().default_group))
             db.execute("DELETE FROM signups WHERE login=?", (login,))
             db.execute("INSERT INTO account_admin VALUES(?)", (uid,))
             record(db, uid, "account.bootstrap", True)
@@ -103,8 +104,8 @@ def pending_requests(path, token):
         return [dict(row) for row in db.execute("SELECT id,login FROM signups ORDER BY requested,login")]
 
 
-def decide(path, token, request_id, *, accept, role="lecteur", group="san"):
-    group = group.strip().lower()
+def decide(path, token, request_id, *, accept, role=EMPLOYEE, group=None):
+    group = (group or load_domain().default_group).strip().lower()
     with registry(path) as db:
         db.execute("BEGIN IMMEDIATE")
         actor = _session(db, token)

@@ -8,6 +8,8 @@ L’application Streamlit accepte une question en français, un manuel PDF et un
 | --- | --- |
 | `app.py` | Point d’entrée de l’interface Streamlit. |
 | `maintidoc/` | Modules Python de recherche, workflow, comptes et service MCP. |
+| `config/domain.yaml` | Domaine actif : corpus fourni, service MCP, groupe, libellés et versions des prompts. `MAINTIDOC_DOMAIN` permet d’en choisir un autre. |
+| `prompts/` | Prompts versionnés (`plan_v1`, `answer_v1`, `evidence_check_v1`, `boundary_v1`). Chaque réponse affiche les versions utilisées. |
 | `tests/` | Tests automatisés du workflow, des droits et de l’inscription. |
 | `examples/` | Notebook du professeur et manuel SAN utilisé par l’application. |
 | `docs/` | Sujet, feuille de route et schémas d’architecture. |
@@ -23,7 +25,7 @@ uv pip install --python .venv/Scripts/python.exe -r requirements.txt
 .\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-Dans le navigateur, choisir **Créer un compte**, saisir un identifiant et confirmer le mot de passe. Sur une installation locale vide, ce premier compte devient technicien SAN et gère les inscriptions. Les utilisateurs suivants soumettent une demande. Dans la barre latérale, l’administrateur ouvre **Inscriptions en attente**, attribue le rôle et le groupe, puis approuve la demande. L’utilisateur peut alors se connecter.
+Dans le navigateur, choisir **Créer un compte**, saisir un identifiant et confirmer le mot de passe. Sur une installation locale vide, ce premier compte devient `analyst` du groupe `san` et gère les inscriptions. Les utilisateurs suivants soumettent une demande. Dans la barre latérale, l’administrateur ouvre **Inscriptions en attente**, attribue le rôle et le groupe, puis approuve la demande. L’utilisateur peut alors se connecter.
 
 Si des comptes existaient déjà avant cette mise à jour, l’opérateur utilise une seule fois le sélecteur de fichier intégré pour établir qui gère les inscriptions. Pour conserver son compte actuel, il se connecte et ouvre **Activer la gestion des comptes**. Pour créer un nouveau compte administrateur, il ouvre **Créer un compte → Configurer le premier administrateur**. Il sélectionne le fichier local `data/activation-maintidoc.txt` à l’emplacement affiché. Le fichier est supprimé après activation.
 
@@ -62,7 +64,7 @@ Les quatre incidents historiques proviennent de la page 7 du manuel. Les tickets
 
 Le service écoute sur la boucle locale. Les inscriptions et leur validation se font depuis le navigateur. Choisir des identifiants fictifs et un mot de passe distinct d’au moins 12 caractères.
 
-| Droit | Lecteur | Technicien |
+| Droit | `employee` | `analyst` |
 | --- | --- | --- |
 | Lire, rechercher et télécharger les manuels attribués à son groupe | Oui | Oui |
 | Importer un document pour son groupe | — | Oui |
@@ -72,14 +74,14 @@ Le service écoute sur la boucle locale. Les inscriptions et leur validation se 
 Les commandes suivantes restent disponibles pour l’administration locale :
 
 ```powershell
-.\.venv\Scripts\python.exe -m maintidoc.security lecteur1 --role lecteur --groupe san
-.\.venv\Scripts\python.exe -m maintidoc.security atelier1 --role technicien --groupe atelier
+.\.venv\Scripts\python.exe -m maintidoc.security lecteur1 --role employee --groupe san
+.\.venv\Scripts\python.exe -m maintidoc.security atelier1 --role analyst --groupe atelier
 .\.venv\Scripts\python.exe -m maintidoc.manuals liste
 ```
 
-Pour modifier un mot de passe, un groupe ou un rôle, relancer la commande de création avec le même identifiant. Les sessions de ce compte sont révoquées. Pour le désactiver, utiliser `python -m maintidoc.security lecteur1 --desactiver`. L’application conserve l’empreinte PBKDF2-HMAC-SHA256 avec sel individuel et 600 000 itérations. Cinq échecs consécutifs bloquent la connexion du compte pendant cinq minutes. Les sessions expirent après huit heures et sont révoquées à la déconnexion. [Stockage des mots de passe, OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+Pour modifier un mot de passe, un groupe ou un rôle, relancer la commande de création avec le même identifiant. Les sessions de ce compte sont révoquées. Pour le désactiver, utiliser `python -m maintidoc.security lecteur1 --desactiver`. L’application conserve l’empreinte PBKDF2-HMAC-SHA256 avec sel individuel et 600 000 itérations. Cinq échecs consécutifs bloquent la connexion du compte pendant cinq minutes. Les sessions expirent après huit heures et sont révoquées à la déconnexion. Les anciens rôles `lecteur` et `technicien` sont convertis automatiquement en `employee` et `analyst` à l’ouverture de la base. [Stockage des mots de passe, OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
 
-**Manuels existants.** Le manuel pédagogique fourni est attribué au groupe `san`. Les archives antérieures restent accessibles à l’opérateur avec `python -m maintidoc.manuals liste`. Pour rendre une révision visible à un groupe, utiliser `python -m maintidoc.manuals attribuer "nom.pdf" EMPREINTE_SHA256 groupe`. Pour retirer cette attribution, utiliser `python -m maintidoc.manuals retirer "nom.pdf" EMPREINTE_SHA256 groupe`. Chaque nouvelle importation appartient au groupe du technicien. Le catalogue contrôle l’accès avant extraction, recherche et affichage. Le filtre Qdrant sélectionne une révision propre au groupe. L’ancien index est reconstruit au premier usage. Comme pour tout téléchargement, un utilisateur peut conserver un fichier déjà reçu.
+**Manuels existants.** Le manuel pédagogique fourni est attribué au groupe `san`. Les archives antérieures restent accessibles à l’opérateur avec `python -m maintidoc.manuals liste`. Pour rendre une révision visible à un groupe, utiliser `python -m maintidoc.manuals attribuer "nom.pdf" EMPREINTE_SHA256 groupe`. Pour retirer cette attribution, utiliser `python -m maintidoc.manuals retirer "nom.pdf" EMPREINTE_SHA256 groupe`. Chaque nouvelle importation appartient au groupe du compte `analyst` qui l’importe. Le catalogue contrôle l’accès avant extraction, recherche et affichage. Le filtre Qdrant sélectionne une révision propre au groupe. L’ancien index est reconstruit au premier usage. Comme pour tout téléchargement, un utilisateur peut conserver un fichier déjà reçu.
 
 **Journal et secrets.** `data/security.sqlite` conserve l’heure, l’identifiant technique du compte, le type d’événement et la décision. Le journal est limité à 30 jours et purgé à l’écriture du prochain événement. Le corps des documents, questions, photos, réponses, tickets et jetons est exclu du journal applicatif. Pour inspecter les événements localement, lire `SELECT datetime(ts,'unixepoch'), uid, action, allowed FROM audit ORDER BY rowid DESC LIMIT 25`. Les jetons d’accès et d’approbation sont aléatoires et stockés par empreinte. Le serveur MCP relit les droits du compte à chaque appel. Les traces LangSmith sont désactivées pendant l’exécution du graphe.
 
@@ -87,7 +89,7 @@ Pour modifier un mot de passe, un groupe ou un rôle, relancer la commande de cr
 
 **Sources non fiables et budgets.** Le plan des outils précède la lecture des PDF, de l’OCR et des résultats MCP. Ces données restent dans le contexte documentaire. Le modèle de réponse dispose uniquement du catalogue des preuves et des images autorisées. La création d’un ticket exige une approbation explicite même si une source contient une consigne. Une seule génération est admise par processus, avec au plus 20 générations et 60 recherches manuelles par compte sur une heure glissante. Le graphe limite les lectures MCP à deux et la création à un appel par parcours nominal. L’inférence est bornée en appels, contexte, tokens et dimensions d’image. Le budget des appels Ollama est fixé à 360 secondes pour ce prototype CPU ; les opérations d’extraction ou d’encodage déjà lancées ne sont pas interrompues par cette limite. Les 60 secondes proposées dans le sujet restent une cible de performance à évaluer.
 
-**Démonstration.** Importer un PDF avec le technicien du groupe `atelier`. Se déconnecter et vérifier que le lecteur SAN ne voit que ses révisions autorisées. Vérifier qu’il peut lire l’historique et n’a pas accès à l’approbation. Les tests ci-dessous exercent aussi les refus côté serveur avec de vraies sessions et un vrai sous-processus MCP.
+**Démonstration.** Importer un PDF avec le compte `analyst` du groupe `atelier`. Se déconnecter et vérifier que le compte `employee` du groupe `san` ne voit que ses révisions autorisées. Vérifier qu’il peut lire l’historique et n’a pas accès à l’approbation. Les tests ci-dessous exercent aussi les refus côté serveur avec de vraies sessions et un vrai sous-processus MCP.
 
 ## Vérification
 

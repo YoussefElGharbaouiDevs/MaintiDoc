@@ -26,7 +26,7 @@ class SecurityTests(unittest.TestCase):
         self.archive = self.root / "manuals.sqlite"
         self.password = secrets.token_urlsafe(24)
 
-    def account(self, name, role="technicien", group="san"):
+    def account(self, name, role="analyst", group="san"):
         set_account(self.db, name, self.password, role, group)
         return login_user(self.db, name, self.password)
 
@@ -41,7 +41,7 @@ class SecurityTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             login_user(self.db, "alice", self.password)
         token = self.account("alice")
-        set_account(self.db, "alice", self.password, "lecteur", "autre")
+        set_account(self.db, "alice", self.password, "employee", "autre")
         with self.assertRaises(PermissionError):
             authorize(self.db, token, "session")
         new = login_user(self.db, "alice", self.password)
@@ -51,8 +51,8 @@ class SecurityTests(unittest.TestCase):
 
     def test_archives_filter_before_bytes_and_search(self):
         author = self.account("a")
-        reader = self.account("b", "lecteur")
-        outsider = self.account("c", "technicien", "autre")
+        reader = self.account("b", "employee")
+        outsider = self.account("c", "analyst", "autre")
         raw = b"manuel prive"
         sha = hashlib.sha256(raw).hexdigest()
         save_manual(self.archive, author, "manuel.pdf", sha, raw)
@@ -72,7 +72,7 @@ class SecurityTests(unittest.TestCase):
             read_manual(self.archive, reader, "manuel.pdf", sha)
 
     def test_legacy_archives_require_explicit_grant(self):
-        reader = self.account("a", "lecteur")
+        reader = self.account("a", "employee")
         data = b"ancienne archive"
         sha = hashlib.sha256(data).hexdigest()
         with closing(sqlite3.connect(self.archive)) as db, db:
@@ -88,7 +88,7 @@ class SecurityTests(unittest.TestCase):
 
     def test_mcp_validates_session_role_group_and_exact_approval(self):
         author = self.account("author")
-        reader = self.account("reader", "lecteur")
+        reader = self.account("reader", "employee")
         outsider = self.account("other", group="autre")
         draft = dict(equipment_id=maintenance.EQUIPMENT, title="test", description="résumé privé")
         token = maintenance.approve(self.db, author, draft)
@@ -184,7 +184,7 @@ class SecurityTests(unittest.TestCase):
 
     def test_streamlit_login_logout_and_reader_controls(self):
         from streamlit.testing.v1 import AppTest
-        self.account("lecteur", "lecteur")
+        self.account("lecteur", "employee")
         with patch.dict(os.environ, {"MAINTIDOC_DATA_DIR": str(self.root)}):
             app = AppTest.from_file("../app.py", default_timeout=60).run()
             self.assertFalse(app.exception)

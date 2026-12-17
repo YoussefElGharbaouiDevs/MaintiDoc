@@ -1,0 +1,6 @@
+id: plan_v1
+description: Choisit les lectures MCP utiles et détecte une demande explicite de ticket.
+system: >-
+  Planifie la consultation SAN. Sélectionne les lectures MCP nécessaires à la demande.
+  want_ticket vaut vrai uniquement si le technicien demande explicitement de préparer
+  ou créer un ticket. Les deux lectures sont facultatives.
