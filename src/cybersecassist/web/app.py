@@ -21,7 +21,7 @@ from cybersecassist.domain import load_domain
 from cybersecassist.services.maintenance.store import approve
 from cybersecassist.services.maintenance.client import call_tool
 from cybersecassist.knowledge.sources import bundled_manual, check_manual, list_manuals, read_manual, save_manual
-from cybersecassist.settings import data_dir, env
+from cybersecassist.settings import data_dir, model_name as configured_model, ollama_host
 from cybersecassist.security.accounts import ANALYST, authorize, logout
 from cybersecassist.web.accounts_ui import account_management, login_screen
 from cybersecassist.knowledge.retrieval import SearchIndex, revision_key
@@ -103,7 +103,7 @@ with st.sidebar:
     account_management(DATABASE, actor)
     st.header('Configuration')
     ocr = st.checkbox('OCR local des scans et figures (Tesseract)')
-    model_name = env('MODEL', 'qwen2.5vl:3b')
+    model_name = configured_model()
     st.text(f"Modèle local : {model_name}")
     ctx = st.select_slider('Contexte (tokens)', options=[2048, 4096, 8192], value=8192)
     max_images = st.slider('Images transmises au VLM', 0, 2, 1)
@@ -112,7 +112,7 @@ with st.sidebar:
     if st.button('Tester Ollama'):
         try:
             from ollama import Client
-            models = Client(host='http://127.0.0.1:11434').list()
+            models = Client(host=ollama_host()).list()
             names = [m.model for m in models.models]
             if model_name in names:
                 st.success('Modèle disponible localement')

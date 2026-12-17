@@ -40,7 +40,7 @@ La consultation directe de l’historique et des tickets fonctionne après conne
 
 Après téléchargement de tous les poids, définir `$env:HF_HUB_OFFLINE='1'` dans PowerShell avant de lancer Streamlit pour travailler hors connexion.
 
-Pour générer et vérifier les réponses, démarrer Ollama sur la machine et installer le modèle vision-langage proposé avec `ollama pull qwen2.5vl:3b`. Utiliser « Tester Ollama » dans la barre latérale. Le modèle de 3 milliards de paramètres permet de cibler des ordinateurs plus modestes que la machine du prototype. La variable `CYBERSEC_MODEL` permet de sélectionner un autre modèle installé. [Ollama pour Windows](https://docs.ollama.com/windows) · [Fiche du modèle](https://ollama.com/library/qwen2.5vl:3b)
+Pour générer et vérifier les réponses, démarrer Ollama sur la machine et installer le modèle vision-langage proposé avec `ollama pull qwen3.5:4b` (3,3 Go, licence Apache 2.0). Utiliser « Tester Ollama » dans la barre latérale. Le mode « réflexion » de Qwen 3.5 est désactivé pour les sorties JSON, ce qui évite plusieurs minutes de raisonnement sur CPU. `CYBERSEC_MODEL` sélectionne un autre modèle installé (l’ancien `qwen2.5vl:3b` fonctionne toujours) et `CYBERSEC_OLLAMA_HOST` un serveur Ollama distant, à garder sur un réseau privé : Ollama n’a pas d’authentification. [Ollama pour Windows](https://docs.ollama.com/windows) · [Fiche du modèle](https://ollama.com/library/qwen3.5:4b)
 
 ## Corpus CyberSecAssist
 

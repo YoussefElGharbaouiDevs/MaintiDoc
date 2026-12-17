@@ -9,6 +9,8 @@ CORPUS_MANIFEST = PROJECT_ROOT / "corpus" / "manifest.yaml"
 DEFAULT_DOMAIN_FILE = CONFIG_DIR / "domains" / "san_demo.yaml"
 TESSDATA_DIR = PROJECT_ROOT / "data" / "tessdata"
 PREFIX, LEGACY_PREFIX = "CYBERSEC_", "MAINTIDOC_"
+DEFAULT_MODEL = "qwen3.5:4b"
+DEFAULT_OLLAMA_HOST = "http://127.0.0.1:11434"
 
 
 def env(name, default=None):
@@ -26,3 +28,12 @@ def domain_file():
 
 def corpus_dir():
     return data_dir() / "corpus"
+
+
+def model_name():
+    return env("MODEL", DEFAULT_MODEL)
+
+
+def ollama_host():
+    """Serveur Ollama : local par défaut ; un serveur distant doit rester sur un réseau privé (Ollama n’a pas d’authentification)."""
+    return env("OLLAMA_HOST", DEFAULT_OLLAMA_HOST)

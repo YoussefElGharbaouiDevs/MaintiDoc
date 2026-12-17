@@ -10,6 +10,9 @@ from PIL import Image
 from cybersecassist.agent.schemas import Answer, Plan, Verdict
 from cybersecassist.domain import load_domain
 from cybersecassist.prompts import load_prompt
+from cybersecassist.settings import ollama_host
+
+_THINKING = {}
 
 
 def sources(state):
@@ -46,7 +49,16 @@ class LocalModel:
         if remaining <= 0 or self.calls >= 6:
             raise TimeoutError("Budget de génération atteint.")
         self.calls += 1
-        return Client(host="http://127.0.0.1:11434", timeout=remaining).chat(**kwargs)
+        client = Client(host=ollama_host(), timeout=remaining)
+        if self.thinks(client):
+            kwargs["think"] = False  # Sorties JSON courtes : le raisonnement préalable ne ferait qu’ajouter de la latence.
+        return client.chat(**kwargs)
+
+    def thinks(self, client):
+        """Vrai si le modèle sait « réfléchir » (Qwen 3.5) ; les anciens modèles refusent l’option think."""
+        if self.model not in _THINKING:
+            _THINKING[self.model] = "thinking" in (client.show(self.model).capabilities or [])
+        return _THINKING[self.model]
 
     def plan(self, question):
         schema = Plan.model_json_schema()
