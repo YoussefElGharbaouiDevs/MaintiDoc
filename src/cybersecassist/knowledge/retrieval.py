@@ -5,7 +5,7 @@ import json
 import gc
 import os
 from pathlib import Path
-from maintidoc.vault import seal, unseal
+from cybersecassist.security.vault import seal, unseal
 import re
 import threading
 import uuid
@@ -14,6 +14,8 @@ from collections import defaultdict
 from PIL import Image
 from qdrant_client import QdrantClient, models
 
+
+TEXT_COLLECTION, IMAGE_COLLECTION = "cybersec_text", "cybersec_image"
 
 class Encoders:
     """Keep one transformer resident so retrieval can share RAM with local generation."""
@@ -107,8 +109,8 @@ class SearchIndex:
 
     def ensure(self, version, texts, tables, images):
         with self.lock:
-            self._store("maintidoc_text", version, list(text_elements(texts, tables)), False)
-            self._store("maintidoc_image", version, images, True)
+            self._store(TEXT_COLLECTION, version, list(text_elements(texts, tables)), False)
+            self._store(IMAGE_COLLECTION, version, images, True)
 
     def _hits(self, collection, vector, version, limit):
         hits = self.db.query_points(collection, query=vector.tolist(), query_filter=version_filter(version),
@@ -119,9 +121,9 @@ class SearchIndex:
         limit = 10 * attempt
         with self.lock:
             texts = []
-            if self.db.collection_exists("maintidoc_text"):
+            if self.db.collection_exists(TEXT_COLLECTION):
                 vector = self.models.text.encode([question], normalize_embeddings=True)[0]
-                texts = self._hits("maintidoc_text", vector, version, limit)
+                texts = self._hits(TEXT_COLLECTION, vector, version, limit)
             if texts:
                 scores = self.models.reranker.predict([(question, r["text"]) for r in texts])
                 texts = [r for _, r in sorted(zip(scores, texts), key=lambda pair: -float(pair[0]))]
@@ -133,7 +135,7 @@ class SearchIndex:
                 for query in queries:
                     encoder = self.models.visual_text if isinstance(query, str) else self.models.visual
                     vector = encoder.encode([query], normalize_embeddings=True)[0]
-                    visual_lists.append(self._hits("maintidoc_image", vector, version, limit))
+                    visual_lists.append(self._hits(IMAGE_COLLECTION, vector, version, limit))
         identifiers = set(re.findall(r"\b[A-Z]+(?:-[A-Z0-9]+)+\b", question.upper()))
         exact_rows = [r for r in texts if r["type"] == "tableau" and
                       r["text"].split(" | ", 1)[0].partition(":")[2].strip().upper() in identifiers]

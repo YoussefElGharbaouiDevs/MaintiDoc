@@ -2,15 +2,13 @@
 import sqlite3
 import hashlib
 import argparse
-import os
 import re
 from contextlib import closing
-from pathlib import Path
 
-from maintidoc.domain import load_domain
-from maintidoc.paths import PROJECT_ROOT
-from maintidoc.security import authorize, registry, record, DENIED
-from maintidoc.vault import seal, unseal, PREFIX
+from cybersecassist.domain import load_domain
+from cybersecassist.settings import data_dir
+from cybersecassist.security.accounts import authorize, registry, record, DENIED
+from cybersecassist.security.vault import seal, unseal, PREFIX
 
 
 def _archive(path, group, name, digest, content):
@@ -104,7 +102,7 @@ if __name__ == "__main__":
         action.add_argument("sha256")
         action.add_argument("groupe")
     args = parser.parse_args()
-    archive = Path(os.getenv("MAINTIDOC_DATA_DIR", PROJECT_ROOT / "data")) / "manuals.sqlite"
+    archive = data_dir() / "manuals.sqlite"
     if not archive.is_file():
         parser.exit(message="Archive vide.\n")
     if args.command == "liste":

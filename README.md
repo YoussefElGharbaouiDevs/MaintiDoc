@@ -1,19 +1,26 @@
-# MaintiDoc · Feuille de route, parties 1 à 5
+# CyberSecAssist · prototype issu de MaintiDoc
 
-L’application Streamlit accepte une question en français, un manuel PDF et une photo facultative. Elle affiche les preuves consultées et permet de consulter le service de maintenance fictif du SAN-LAB-2000. Le notebook du professeur sert de référence pour le prototype initial.
+CyberSecAssist est un assistant RAG multimodal et agentique pour la réponse aux incidents de cybersécurité ; la conception figure dans [docs/design.md](docs/design.md). Le code reprend le prototype MaintiDoc. Tant que les phases 2 et 3 n’ont pas remplacé le corpus et les outils, le domaine actif reste la démonstration SAN : l’application Streamlit accepte une question en français, un manuel PDF et une photo facultative, affiche les preuves consultées et interroge le service de maintenance fictif du SAN-LAB-2000.
 
 ## Organisation du dépôt
 
 | Emplacement | Contenu |
 | --- | --- |
-| `app.py` | Point d’entrée de l’interface Streamlit. |
-| `maintidoc/` | Modules Python de recherche, workflow, comptes et service MCP. |
-| `config/domain.yaml` | Domaine actif : corpus fourni, service MCP, groupe, libellés et versions des prompts. `MAINTIDOC_DOMAIN` permet d’en choisir un autre. |
+| `src/cybersecassist/` | Paquet Python, installé avec `pip install -e .`. |
+| `src/cybersecassist/settings.py` | Chemins du projet et variables d’environnement `CYBERSEC_*`. Les anciens noms `MAINTIDOC_*` restent lus pendant la transition. |
+| `src/cybersecassist/security/` | Comptes, sessions et droits (`accounts.py`), inscriptions (`signup.py`), chiffrement (`vault.py`). |
+| `src/cybersecassist/knowledge/` | Extraction PDF (`extraction.py`), index Qdrant (`retrieval.py`), archive et droits des documents (`sources.py`). |
+| `src/cybersecassist/agent/` | Sorties structurées (`schemas.py`), appels au modèle (`model.py`), graphe LangGraph (`graph.py`). |
+| `src/cybersecassist/services/maintenance/` | Service MCP de démonstration SAN : registre (`store.py`), serveur (`server.py`), client (`client.py`). |
+| `src/cybersecassist/web/` | Interface Streamlit (`app.py`) et gestion des comptes (`accounts_ui.py`). |
+| `config/domains/` | Domaines : corpus fourni, service MCP, groupe, libellés et versions des prompts. `san_demo.yaml` est actif par défaut ; `CYBERSEC_DOMAIN` permet d’en choisir un autre. |
 | `prompts/` | Prompts versionnés (`plan_v1`, `answer_v1`, `evidence_check_v1`, `boundary_v1`). Chaque réponse affiche les versions utilisées. |
-| `tests/` | Tests automatisés du workflow, des droits et de l’inscription. |
-| `examples/` | Notebook du professeur et manuel SAN utilisé par l’application. |
-| `docs/` | Sujet, feuille de route et schémas d’architecture. |
+| `corpus/` | Documents fournis avec le dépôt (`san_demo/` : manuel SAN pédagogique). |
+| `notebooks/` | Notebook de référence du professeur. |
+| `tests/` | Tests par domaine : recherche, workflow, service MCP, sécurité, inscription, configuration. `fixtures.py` contient les modèles déterministes. |
+| `docs/` | Conception (`design.md`), sujet du cours (`course/`), schémas de l’ancien prototype (`legacy/maintidoc/`). |
 | `data/` | Données locales créées à l’exécution et exclues de Git. |
+| `.env.example` | Liste des variables d’environnement reconnues. |
 
 ## Démarrer sous Windows
 
@@ -21,31 +28,31 @@ Depuis ce dossier, avec Python 3.11 et uv :
 
 ```powershell
 uv venv --python 3.11 .venv
-uv pip install --python .venv/Scripts/python.exe -r requirements.txt
-.\.venv\Scripts\python.exe -m streamlit run app.py
+uv pip install --python .venv/Scripts/python.exe -e .
+.\.venv\Scripts\python.exe -m streamlit run src/cybersecassist/web/app.py
 ```
 
 Dans le navigateur, choisir **Créer un compte**, saisir un identifiant et confirmer le mot de passe. Sur une installation locale vide, ce premier compte devient `analyst` du groupe `san` et gère les inscriptions. Les utilisateurs suivants soumettent une demande. Dans la barre latérale, l’administrateur ouvre **Inscriptions en attente**, attribue le rôle et le groupe, puis approuve la demande. L’utilisateur peut alors se connecter.
 
-Si des comptes existaient déjà avant cette mise à jour, l’opérateur utilise une seule fois le sélecteur de fichier intégré pour établir qui gère les inscriptions. Pour conserver son compte actuel, il se connecte et ouvre **Activer la gestion des comptes**. Pour créer un nouveau compte administrateur, il ouvre **Créer un compte → Configurer le premier administrateur**. Il sélectionne le fichier local `data/activation-maintidoc.txt` à l’emplacement affiché. Le fichier est supprimé après activation.
+Si des comptes existaient déjà avant cette mise à jour, l’opérateur utilise une seule fois le sélecteur de fichier intégré pour établir qui gère les inscriptions. Pour conserver son compte actuel, il se connecte et ouvre **Activer la gestion des comptes**. Pour créer un nouveau compte administrateur, il ouvre **Créer un compte → Configurer le premier administrateur**. Il sélectionne le fichier local `data/activation-cybersecassist.txt` à l’emplacement affiché. Le fichier est supprimé après activation.
 
 La consultation directe de l’historique et des tickets fonctionne après connexion au groupe SAN. La première indexation télécharge les modèles de recherche publics dans `data/huggingface` (plusieurs Go). Les prochaines recherches réutilisent les poids et les vecteurs locaux.
 
 Après téléchargement de tous les poids, définir `$env:HF_HUB_OFFLINE='1'` dans PowerShell avant de lancer Streamlit pour travailler hors connexion.
 
-Pour générer et vérifier les réponses, démarrer Ollama sur la machine et installer le modèle vision-langage proposé avec `ollama pull qwen2.5vl:3b`. Utiliser « Tester Ollama » dans la barre latérale. Le modèle de 3 milliards de paramètres permet de cibler des ordinateurs plus modestes que la machine du prototype. La variable `MAINTIDOC_MODEL` permet de sélectionner un autre modèle installé. [Ollama pour Windows](https://docs.ollama.com/windows) · [Fiche du modèle](https://ollama.com/library/qwen2.5vl:3b)
+Pour générer et vérifier les réponses, démarrer Ollama sur la machine et installer le modèle vision-langage proposé avec `ollama pull qwen2.5vl:3b`. Utiliser « Tester Ollama » dans la barre latérale. Le modèle de 3 milliards de paramètres permet de cibler des ordinateurs plus modestes que la machine du prototype. La variable `CYBERSEC_MODEL` permet de sélectionner un autre modèle installé. [Ollama pour Windows](https://docs.ollama.com/windows) · [Fiche du modèle](https://ollama.com/library/qwen2.5vl:3b)
 
 ## Les cinq parties
 
-Les modules du tableau se trouvent dans `maintidoc/`, à l’exception de `app.py` à la racine.
+Les chemins du tableau sont relatifs à `src/cybersecassist/`.
 
 | Partie | Fichiers | Fonctionnement |
 | --- | --- | --- |
-| 1. Stockage vectoriel | `retrieval.py` | Deux collections Qdrant persistantes stockent les vecteurs texte et image. Chaque élément conserve le document, son empreinte, la page, le type et son identifiant. Une réimportation identique réutilise les points. Une modification crée une révision isolée. La recherche porte sur la révision du manuel sélectionné. |
-| 2. Recherche multimodale | `extraction.py`, `retrieval.py`, `workflow.py` | Extraction de passages, lignes de tableaux avec leurs en-têtes, images originales et OCR facultatif. BGE-M3 recherche le texte, un cross-encoder multilingue reclasse les résultats, et CLIP recherche les figures à partir du français ou d’une photo. La fusion RRF regroupe les rangs par page. Le code contrôle les références et demande au modèle de vérifier les affirmations avec les seules sources citées. Ce second avis reste à évaluer humainement. |
-| 3. Orchestration | `workflow.py`, `app.py` | Le graphe LangGraph planifie les lectures, consulte les outils utiles, recherche les preuves, génère puis vérifie. Une réponse insuffisamment étayée déclenche au plus une recherche élargie. Le graphe peut demander une précision, terminer ou suspendre un brouillon pour approbation. LangChain prépare le contexte transmis au modèle. |
-| 4. MCP et tickets | `maintenance_server.py`, `maintenance_client.py`, `maintenance.py` | Le client lance un serveur MCP local en stdio. Il expose `get_equipment_history`, `get_open_tickets` et `create_ticket`. SQLite conserve les tickets et lie chaque approbation à la session, à l’équipement, au titre et à la description exacts. Rejouer une approbation renvoie le même numéro de ticket. |
-| 5. Sécurité et gouvernance | `security.py`, `vault.py`, `manuals.py`, `maintenance.py` | Authentification, rôles et groupes, contrôle serveur, chiffrement et journal minimal. |
+| 1. Stockage vectoriel | `knowledge/retrieval.py` | Deux collections Qdrant persistantes stockent les vecteurs texte et image. Chaque élément conserve le document, son empreinte, la page, le type et son identifiant. Une réimportation identique réutilise les points. Une modification crée une révision isolée. La recherche porte sur la révision du manuel sélectionné. |
+| 2. Recherche multimodale | `knowledge/extraction.py`, `knowledge/retrieval.py`, `agent/graph.py` | Extraction de passages, lignes de tableaux avec leurs en-têtes, images originales et OCR facultatif. BGE-M3 recherche le texte, un cross-encoder multilingue reclasse les résultats, et CLIP recherche les figures à partir du français ou d’une photo. La fusion RRF regroupe les rangs par page. Le code contrôle les références et demande au modèle de vérifier les affirmations avec les seules sources citées. Ce second avis reste à évaluer humainement. |
+| 3. Orchestration | `agent/`, `web/app.py` | Le graphe LangGraph planifie les lectures, consulte les outils utiles, recherche les preuves, génère puis vérifie. Une réponse insuffisamment étayée déclenche au plus une recherche élargie. Le graphe peut demander une précision, terminer ou suspendre un brouillon pour approbation. LangChain prépare le contexte transmis au modèle. |
+| 4. MCP et tickets | `services/maintenance/` | Le client lance un serveur MCP local en stdio. Il expose `get_equipment_history`, `get_open_tickets` et `create_ticket`. SQLite conserve les tickets et lie chaque approbation à la session, à l’équipement, au titre et à la description exacts. Rejouer une approbation renvoie le même numéro de ticket. |
+| 5. Sécurité et gouvernance | `security/`, `knowledge/sources.py`, `services/maintenance/store.py` | Authentification, rôles et groupes, contrôle serveur, chiffrement et journal minimal. |
 
 Le mode Qdrant embarqué convient à une application Streamlit locale. Les PDF indexés sont archivés dans `data/manuals.sqlite`. La liste « Manuel à consulter » permet de rouvrir une révision après redémarrage. Pour utiliser un serveur Qdrant existant, définir `QDRANT_URL` avant de démarrer l’application. Les vecteurs sont alors écrits sur ce serveur. L’option OCR utilise le moteur intégré à PyMuPDF et les fichiers `fra.traineddata` et `eng.traineddata` dans `data/tessdata`, ou une installation Tesseract configurée via `TESSDATA_PREFIX`. [Fichiers de langue officiels](https://github.com/tesseract-ocr/tessdata_fast)
 
@@ -74,18 +81,18 @@ Le service écoute sur la boucle locale. Les inscriptions et leur validation se 
 Les commandes suivantes restent disponibles pour l’administration locale :
 
 ```powershell
-.\.venv\Scripts\python.exe -m maintidoc.security lecteur1 --role employee --groupe san
-.\.venv\Scripts\python.exe -m maintidoc.security atelier1 --role analyst --groupe atelier
-.\.venv\Scripts\python.exe -m maintidoc.manuals liste
+.\.venv\Scripts\python.exe -m cybersecassist.security.accounts lecteur1 --role employee --groupe san
+.\.venv\Scripts\python.exe -m cybersecassist.security.accounts atelier1 --role analyst --groupe atelier
+.\.venv\Scripts\python.exe -m cybersecassist.knowledge.sources liste
 ```
 
-Pour modifier un mot de passe, un groupe ou un rôle, relancer la commande de création avec le même identifiant. Les sessions de ce compte sont révoquées. Pour le désactiver, utiliser `python -m maintidoc.security lecteur1 --desactiver`. L’application conserve l’empreinte PBKDF2-HMAC-SHA256 avec sel individuel et 600 000 itérations. Cinq échecs consécutifs bloquent la connexion du compte pendant cinq minutes. Les sessions expirent après huit heures et sont révoquées à la déconnexion. Les anciens rôles `lecteur` et `technicien` sont convertis automatiquement en `employee` et `analyst` à l’ouverture de la base. [Stockage des mots de passe, OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+Pour modifier un mot de passe, un groupe ou un rôle, relancer la commande de création avec le même identifiant. Les sessions de ce compte sont révoquées. Pour le désactiver, utiliser `python -m cybersecassist.security.accounts lecteur1 --desactiver`. L’application conserve l’empreinte PBKDF2-HMAC-SHA256 avec sel individuel et 600 000 itérations. Cinq échecs consécutifs bloquent la connexion du compte pendant cinq minutes. Les sessions expirent après huit heures et sont révoquées à la déconnexion. Les anciens rôles `lecteur` et `technicien` sont convertis automatiquement en `employee` et `analyst` à l’ouverture de la base. [Stockage des mots de passe, OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
 
-**Manuels existants.** Le manuel pédagogique fourni est attribué au groupe `san`. Les archives antérieures restent accessibles à l’opérateur avec `python -m maintidoc.manuals liste`. Pour rendre une révision visible à un groupe, utiliser `python -m maintidoc.manuals attribuer "nom.pdf" EMPREINTE_SHA256 groupe`. Pour retirer cette attribution, utiliser `python -m maintidoc.manuals retirer "nom.pdf" EMPREINTE_SHA256 groupe`. Chaque nouvelle importation appartient au groupe du compte `analyst` qui l’importe. Le catalogue contrôle l’accès avant extraction, recherche et affichage. Le filtre Qdrant sélectionne une révision propre au groupe. L’ancien index est reconstruit au premier usage. Comme pour tout téléchargement, un utilisateur peut conserver un fichier déjà reçu.
+**Manuels existants.** Le manuel pédagogique fourni est attribué au groupe `san`. Les archives antérieures restent accessibles à l’opérateur avec `python -m cybersecassist.knowledge.sources liste`. Pour rendre une révision visible à un groupe, utiliser `python -m cybersecassist.knowledge.sources attribuer "nom.pdf" EMPREINTE_SHA256 groupe`. Pour retirer cette attribution, utiliser `python -m cybersecassist.knowledge.sources retirer "nom.pdf" EMPREINTE_SHA256 groupe`. Chaque nouvelle importation appartient au groupe du compte `analyst` qui l’importe. Le catalogue contrôle l’accès avant extraction, recherche et affichage. Le filtre Qdrant sélectionne une révision propre au groupe. L’ancien index est reconstruit au premier usage. Comme pour tout téléchargement, un utilisateur peut conserver un fichier déjà reçu.
 
 **Journal et secrets.** `data/security.sqlite` conserve l’heure, l’identifiant technique du compte, le type d’événement et la décision. Le journal est limité à 30 jours et purgé à l’écriture du prochain événement. Le corps des documents, questions, photos, réponses, tickets et jetons est exclu du journal applicatif. Pour inspecter les événements localement, lire `SELECT datetime(ts,'unixepoch'), uid, action, allowed FROM audit ORDER BY rowid DESC LIMIT 25`. Les jetons d’accès et d’approbation sont aléatoires et stockés par empreinte. Le serveur MCP relit les droits du compte à chaque appel. Les traces LangSmith sont désactivées pendant l’exécution du graphe.
 
-**Chiffrement.** Les PDF nouvellement archivés, les contenus des points des nouveaux index et le titre et la description des nouveaux tickets sont chiffrés avec Fernet. Sur Windows, DPAPI protège la clé pour le compte Windows qui exécute l’application. Sauvegarder `data/vault.sqlite` avec les données et prévoir la restauration du profil Windows associé. Autre possibilité, obligatoire hors Windows : injecter dès la première exécution une clé Fernet valide dans `MAINTIDOC_DATA_KEY` depuis un gestionnaire de secrets. Garder la même clé pour relire les données. Pour Qdrant distant utiliser HTTPS et injecter `QDRANT_API_KEY` si nécessaire. Les noms de fichiers, vecteurs numériques, anciennes données et sauvegardes peuvent encore être lisibles sur disque. Protéger le volume et les sauvegardes, restreindre les droits système au compte opérateur et appliquer la durée de conservation du projet. Utiliser des données fictives ou anonymisées pour la démonstration.
+**Chiffrement.** Les PDF nouvellement archivés, les contenus des points des nouveaux index et le titre et la description des nouveaux tickets sont chiffrés avec Fernet. Sur Windows, DPAPI protège la clé pour le compte Windows qui exécute l’application. Sauvegarder `data/vault.sqlite` avec les données et prévoir la restauration du profil Windows associé. Autre possibilité, obligatoire hors Windows : injecter dès la première exécution une clé Fernet valide dans `CYBERSEC_DATA_KEY` depuis un gestionnaire de secrets. Garder la même clé pour relire les données. Pour Qdrant distant utiliser HTTPS et injecter `QDRANT_API_KEY` si nécessaire. Les noms de fichiers, vecteurs numériques, anciennes données et sauvegardes peuvent encore être lisibles sur disque. Protéger le volume et les sauvegardes, restreindre les droits système au compte opérateur et appliquer la durée de conservation du projet. Utiliser des données fictives ou anonymisées pour la démonstration.
 
 **Sources non fiables et budgets.** Le plan des outils précède la lecture des PDF, de l’OCR et des résultats MCP. Ces données restent dans le contexte documentaire. Le modèle de réponse dispose uniquement du catalogue des preuves et des images autorisées. La création d’un ticket exige une approbation explicite même si une source contient une consigne. Une seule génération est admise par processus, avec au plus 20 générations et 60 recherches manuelles par compte sur une heure glissante. Le graphe limite les lectures MCP à deux et la création à un appel par parcours nominal. L’inférence est bornée en appels, contexte, tokens et dimensions d’image. Le budget des appels Ollama est fixé à 360 secondes pour ce prototype CPU ; les opérations d’extraction ou d’encodage déjà lancées ne sont pas interrompues par cette limite. Les 60 secondes proposées dans le sujet restent une cible de performance à évaluer.
 

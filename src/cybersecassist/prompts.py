@@ -5,10 +5,8 @@ from functools import lru_cache
 import yaml
 from pydantic import BaseModel, ConfigDict
 
-from maintidoc.domain import PROMPT_ID
-from maintidoc.paths import PROJECT_ROOT
-
-PROMPT_DIR = PROJECT_ROOT / "prompts"
+from cybersecassist.domain import PROMPT_ID
+from cybersecassist.settings import PROMPT_DIR
 
 
 class Prompt(BaseModel):

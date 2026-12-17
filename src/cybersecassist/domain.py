@@ -1,15 +1,11 @@
 """Configuration du domaine actif : corpus, service MCP, libellés et versions des prompts."""
-import os
 import re
 from functools import lru_cache
-from pathlib import Path
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from maintidoc.paths import PROJECT_ROOT
-
-DOMAIN_FILE = PROJECT_ROOT / "config" / "domain.yaml"
+from cybersecassist.settings import PROJECT_ROOT, domain_file
 GROUP = r"[a-z0-9][a-z0-9_.-]{0,63}"
 PROMPT_ID = r"[a-z][a-z_]*_v[0-9]+"
 
@@ -81,4 +77,4 @@ def read_domain(location):
 
 
 def load_domain():
-    return read_domain(Path(os.getenv("MAINTIDOC_DOMAIN") or DOMAIN_FILE).resolve())
+    return read_domain(domain_file())

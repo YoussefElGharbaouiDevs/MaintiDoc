@@ -8,13 +8,14 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from maintidoc import maintenance
-from maintidoc.maintenance_client import call_tool
-from maintidoc.manuals import check_manual, grant_archived, list_manuals, read_manual, save_manual
-from maintidoc.retrieval import SearchIndex, revision_key
-from maintidoc.security import DENIED, SESSION_SECONDS, authorize, disable_account, login_user, logout, set_account
-from maintidoc.workflow import Plan, build_graph
-from tests.test_roadmap import FixtureModels
+from cybersecassist.services.maintenance import store as maintenance
+from cybersecassist.services.maintenance.client import call_tool
+from cybersecassist.knowledge.sources import check_manual, grant_archived, list_manuals, read_manual, save_manual
+from cybersecassist.knowledge.retrieval import TEXT_COLLECTION, SearchIndex, revision_key
+from cybersecassist.security.accounts import DENIED, SESSION_SECONDS, authorize, disable_account, login_user, logout, set_account
+from cybersecassist.agent.graph import build_graph
+from cybersecassist.agent.schemas import Plan
+from tests.fixtures import APP_FILE, FixtureModels
 
 
 class SecurityTests(unittest.TestCase):
@@ -32,7 +33,7 @@ class SecurityTests(unittest.TestCase):
 
     def test_authentication_expiry_revocation_and_rate_limit(self):
         token = self.account("alice")
-        with patch("maintidoc.security.time.time", return_value=4_000_000_000 + SESSION_SECONDS):
+        with patch("cybersecassist.security.accounts.time.time", return_value=4_000_000_000 + SESSION_SECONDS):
             with self.assertRaises(PermissionError):
                 authorize(self.db, token, "session")
         for _ in range(5):
@@ -145,7 +146,7 @@ class SecurityTests(unittest.TestCase):
         authorize(self.db, self.account("b"), "generation")
 
     def test_new_pdf_and_ticket_contents_are_encrypted(self):
-        from maintidoc.vault import PREFIX
+        from cybersecassist.security.vault import PREFIX
         token = self.account("a")
         raw = b"private-example-document-contents"
         digest = hashlib.sha256(raw).hexdigest()
@@ -172,7 +173,7 @@ class SecurityTests(unittest.TestCase):
             item = {"document": "manuel.pdf", "sha": "empreinte", "page": 1,
                     "id": "P01-TEXT", "type": "texte", "text": f"Observation réservée au groupe {group}"}
             index.ensure(version, [item], [], [])
-        points, _ = index.db.scroll("maintidoc_text", with_payload=True)
+        points, _ = index.db.scroll(TEXT_COLLECTION, with_payload=True)
         self.assertEqual(len(points), 2)
         for point in points:
             self.assertEqual(set(point.payload), {"version", "record"})
@@ -185,8 +186,8 @@ class SecurityTests(unittest.TestCase):
     def test_streamlit_login_logout_and_reader_controls(self):
         from streamlit.testing.v1 import AppTest
         self.account("lecteur", "employee")
-        with patch.dict(os.environ, {"MAINTIDOC_DATA_DIR": str(self.root)}):
-            app = AppTest.from_file("../app.py", default_timeout=60).run()
+        with patch.dict(os.environ, {"CYBERSEC_DATA_DIR": str(self.root)}):
+            app = AppTest.from_file(APP_FILE, default_timeout=60).run()
             self.assertFalse(app.exception)
             self.assertFalse(app.text_area)
             app.text_input[0].set_value("lecteur")

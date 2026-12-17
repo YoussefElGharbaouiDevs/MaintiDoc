@@ -5,9 +5,9 @@ import sqlite3
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from maintidoc.domain import load_domain
-from maintidoc.security import authorize, fingerprint, registry, record
-from maintidoc.vault import seal, unseal
+from cybersecassist.domain import load_domain
+from cybersecassist.security.accounts import authorize, fingerprint, registry, record
+from cybersecassist.security.vault import seal, unseal
 
 EQUIPMENT = load_domain().service.target
 # SAN-MAN-001, page 7. Le manuel ne précise pas le statut de ces incidents.

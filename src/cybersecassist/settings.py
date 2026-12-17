@@ -1,3 +1,23 @@
+"""Chemins du projet et variables d’environnement, lus en un seul endroit."""
+import os
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+CONFIG_DIR = PROJECT_ROOT / "config"
+PROMPT_DIR = PROJECT_ROOT / "prompts"
+DEFAULT_DOMAIN_FILE = CONFIG_DIR / "domains" / "san_demo.yaml"
+TESSDATA_DIR = PROJECT_ROOT / "data" / "tessdata"
+PREFIX, LEGACY_PREFIX = "CYBERSEC_", "MAINTIDOC_"
+
+
+def env(name, default=None):
+    """CYBERSEC_<name>, ou l’ancien MAINTIDOC_<name> pendant la transition."""
+    return os.getenv(PREFIX + name) or os.getenv(LEGACY_PREFIX + name) or default
+
+
+def data_dir():
+    return Path(env("DATA_DIR", PROJECT_ROOT / "data")).resolve()
+
+
+def domain_file():
+    return Path(env("DOMAIN", DEFAULT_DOMAIN_FILE)).resolve()

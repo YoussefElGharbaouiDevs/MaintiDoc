@@ -1,8 +1,8 @@
 import streamlit as st
 
-from maintidoc import signup
-from maintidoc.domain import load_domain
-from maintidoc.security import ANALYST, ROLES, login_user
+from cybersecassist.security import signup
+from cybersecassist.domain import load_domain
+from cybersecassist.security.accounts import ANALYST, ROLES, login_user
 
 
 def _local_installation():

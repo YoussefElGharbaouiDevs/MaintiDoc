@@ -10,11 +10,13 @@ from unittest.mock import patch
 import yaml
 from pydantic import ValidationError
 
-from maintidoc.domain import DOMAIN_FILE, load_domain, read_domain
-from maintidoc.prompts import PROMPT_DIR, load_prompt
-from maintidoc.security import ANALYST, EMPLOYEE, authorize, login_user, set_account
-from maintidoc.workflow import Plan, build_graph
-from tests.test_roadmap import FixtureModels
+from cybersecassist.domain import load_domain, read_domain
+from cybersecassist.prompts import load_prompt
+from cybersecassist.settings import DEFAULT_DOMAIN_FILE as DOMAIN_FILE, PROMPT_DIR, data_dir, env
+from cybersecassist.security.accounts import ANALYST, EMPLOYEE, authorize, login_user, set_account
+from cybersecassist.agent.graph import build_graph
+from cybersecassist.agent.schemas import Plan
+from tests.fixtures import FixtureModels
 
 
 class DomainTests(unittest.TestCase):
@@ -91,10 +93,19 @@ class DomainTests(unittest.TestCase):
 
     def test_domain_file_can_be_selected_by_environment(self):
         location = self.write_domain(title="Domaine de test")
-        with patch.dict(os.environ, {"MAINTIDOC_DOMAIN": str(location)}):
+        with patch.dict(os.environ, {"CYBERSEC_DOMAIN": str(location)}):
             self.assertEqual(load_domain().title, "Domaine de test")
         self.assertNotEqual(load_domain().title, "Domaine de test")
 
+
+    def test_legacy_environment_names_still_work(self):
+        legacy = str(self.root / "ancien")
+        with patch.dict(os.environ, {"MAINTIDOC_DATA_DIR": legacy}, clear=False):
+            os.environ.pop("CYBERSEC_DATA_DIR", None)
+            self.assertEqual(data_dir(), Path(legacy).resolve())
+            with patch.dict(os.environ, {"CYBERSEC_DATA_DIR": str(self.root)}):
+                self.assertEqual(data_dir(), self.root.resolve())
+        self.assertEqual(env("ABSENT_FOR_TEST", "défaut"), "défaut")
 
 if __name__ == "__main__":
     unittest.main()

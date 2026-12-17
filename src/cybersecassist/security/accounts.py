@@ -3,7 +3,6 @@ import argparse
 import getpass
 import hashlib
 import hmac
-import os
 import re
 import secrets
 import sqlite3
@@ -12,8 +11,8 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from maintidoc.domain import load_domain
-from maintidoc.paths import PROJECT_ROOT
+from cybersecassist.domain import load_domain
+from cybersecassist.settings import data_dir
 
 SESSION_SECONDS = 8 * 3600
 RETENTION_SECONDS = 30 * 86400
@@ -168,13 +167,13 @@ def authorize(path, token, action, group=None):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Créer ou mettre à jour un compte local MaintiDoc.")
+    parser = argparse.ArgumentParser(description="Créer ou mettre à jour un compte local CyberSecAssist.")
     parser.add_argument("login")
     parser.add_argument("--role", choices=ROLES)
     parser.add_argument("--groupe")
     parser.add_argument("--desactiver", action="store_true")
     args = parser.parse_args()
-    path = Path(os.getenv("MAINTIDOC_DATA_DIR", PROJECT_ROOT / "data")) / "security.sqlite"
+    path = data_dir() / "security.sqlite"
     if args.desactiver:
         disable_account(path, args.login)
         print("Compte désactivé et sessions révoquées.")

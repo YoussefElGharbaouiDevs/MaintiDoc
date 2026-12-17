@@ -9,7 +9,6 @@ import uuid
 import threading
 from urllib.parse import urlsplit
 from functools import partial
-from pathlib import Path
 
 import pandas as pd
 import streamlit as st
@@ -17,20 +16,21 @@ from langgraph.types import Command
 from langsmith import tracing_context
 from PIL import Image, ImageOps
 
-from maintidoc.extraction import parse_pdf
-from maintidoc.domain import load_domain
-from maintidoc.maintenance import approve
-from maintidoc.maintenance_client import call_tool
-from maintidoc.manuals import bundled_manual, check_manual, list_manuals, read_manual, save_manual
-from maintidoc.paths import PROJECT_ROOT
-from maintidoc.security import ANALYST, authorize, logout
-from maintidoc.account_ui import account_management, login_screen
-from maintidoc.retrieval import SearchIndex, revision_key
-from maintidoc.workflow import LocalModel, build_graph
+from cybersecassist.knowledge.extraction import parse_pdf
+from cybersecassist.domain import load_domain
+from cybersecassist.services.maintenance.store import approve
+from cybersecassist.services.maintenance.client import call_tool
+from cybersecassist.knowledge.sources import bundled_manual, check_manual, list_manuals, read_manual, save_manual
+from cybersecassist.settings import data_dir, env
+from cybersecassist.security.accounts import ANALYST, authorize, logout
+from cybersecassist.web.accounts_ui import account_management, login_screen
+from cybersecassist.knowledge.retrieval import SearchIndex, revision_key
+from cybersecassist.agent.graph import build_graph
+from cybersecassist.agent.model import LocalModel
 
 DOMAIN = load_domain()
 SERVICE = DOMAIN.service
-DATA_DIR = Path(os.getenv("MAINTIDOC_DATA_DIR", str(PROJECT_ROOT / "data"))).resolve()
+DATA_DIR = data_dir()
 os.environ.setdefault("HF_HOME", str(DATA_DIR / "huggingface"))
 DATABASE = DATA_DIR / "maintenance.sqlite"
 MANUALS = DATA_DIR / "manuals.sqlite"
@@ -103,7 +103,7 @@ with st.sidebar:
     account_management(DATABASE, actor)
     st.header('Configuration')
     ocr = st.checkbox('OCR local des scans et figures (Tesseract)')
-    model_name = os.getenv('MAINTIDOC_MODEL', 'qwen2.5vl:3b')
+    model_name = env('MODEL', 'qwen2.5vl:3b')
     st.text(f"Modèle local : {model_name}")
     ctx = st.select_slider('Contexte (tokens)', options=[2048, 4096, 8192], value=8192)
     max_images = st.slider('Images transmises au VLM', 0, 2, 1)
@@ -281,7 +281,7 @@ if result:
         with st.expander(record["id"]):
             st.json(json.loads(record["text"]))
     protected_download("Télécharger la réponse JSON", json.dumps(answer, ensure_ascii=False, indent=2).encode(),
-                       "maintidoc-reponse.json", "application/json")
+                       "cybersecassist-reponse.json", "application/json")
     if result.get("__interrupt__"):
         draft = result["draft"]
         st.subheader("Brouillon à approuver")

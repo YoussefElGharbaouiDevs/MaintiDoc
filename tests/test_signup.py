@@ -6,8 +6,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
-from maintidoc import signup
-from maintidoc.security import authorize, login_user, logout, set_account
+from cybersecassist.security import signup
+from tests.fixtures import APP_FILE
+from cybersecassist.security.accounts import authorize, login_user, logout, set_account
 
 
 class SignupTests(unittest.TestCase):
@@ -80,13 +81,13 @@ class SignupTests(unittest.TestCase):
             fill(app, "Confirmer le mot de passe", confirm)
             button(app, "Créer mon compte").click().run()
             self.assertFalse(app.exception)
-        with patch.dict(os.environ, {"MAINTIDOC_DATA_DIR": self.temp.name}), patch("maintidoc.account_ui._local_installation", return_value=True):
-            admin = AppTest.from_file("../app.py", default_timeout=60).run()
+        with patch.dict(os.environ, {"CYBERSEC_DATA_DIR": self.temp.name}), patch("cybersecassist.web.accounts_ui._local_installation", return_value=True):
+            admin = AppTest.from_file(APP_FILE, default_timeout=60).run()
             submit(admin, "admin", self.pw + "x")
             self.assertTrue(admin.error)
             submit(admin, "admin", self.pw)
             self.assertTrue(admin.text_area)
-            member = AppTest.from_file("../app.py", default_timeout=60).run()
+            member = AppTest.from_file(APP_FILE, default_timeout=60).run()
             submit(member, "test", self.pw)
             self.assertTrue(member.success)
             admin.run()

@@ -1,7 +1,7 @@
 # Active domain: corpus, MCP service, interface wording and prompt versions.
 # Phase 1 keeps the SAN demonstration as the active domain. Phases 2-3 replace the
-# corpus and the tools with the CyberSecAssist ones (docs/CyberSecAssist_Design.md).
-# Another file can be selected with the MAINTIDOC_DOMAIN environment variable.
+# corpus and the tools with the CyberSecAssist ones (docs/design.md).
+# Another file can be selected with the CYBERSEC_DOMAIN environment variable.
 name: MaintiDoc
 page_title: "MaintiDoc | SAN"
 title: "MaintiDoc · Assistant documentaire SAN"
@@ -9,7 +9,7 @@ caption: "Recherche documentaire, historique et tickets de démonstration."
 default_group: san
 
 corpus:
-  bundled_document: examples/Manuel_Maintenance_SAN_Projet_Integrateur.pdf
+  bundled_document: corpus/san_demo/Manuel_Maintenance_SAN_Projet_Integrateur.pdf
   group: san
 
 service:

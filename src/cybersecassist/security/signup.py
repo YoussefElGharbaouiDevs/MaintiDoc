@@ -6,8 +6,8 @@ import secrets
 import time
 from pathlib import Path
 
-from maintidoc.domain import load_domain
-from maintidoc.security import ANALYST, DENIED, EMPLOYEE, ROLES, account_fields, fingerprint, record, registry
+from cybersecassist.domain import load_domain
+from cybersecassist.security.accounts import ANALYST, DENIED, EMPLOYEE, ROLES, account_fields, fingerprint, record, registry
 
 
 def _installation(db):
@@ -22,7 +22,7 @@ def installation(path):
 
 
 def setup_file(path):
-    return Path(path).with_name("activation-maintidoc.txt")
+    return Path(path).with_name("activation-cybersecassist.txt")
 
 
 def prepare_setup_file(path):

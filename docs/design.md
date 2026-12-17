@@ -4,7 +4,7 @@
 **Users:** employees (they report and ask) and security analysts (they investigate and approve)
 **Channels (v1):** a web interface and WhatsApp
 **v1 use cases:** analyzing phishing emails and screenshots, guided incident response, and vulnerability information
-**Status:** design proposal. It revises `CyberSecAssist_Architecture_and_Datasets.md` so that it meets every requirement of the course brief (`Projet IA Générative Multi Modale V2.pdf`) and builds on the existing MaintiDoc code instead of replacing it.
+**Status:** design proposal. It revises `CyberSecAssist_Architecture_and_Datasets.md` so that it meets every requirement of the course brief (`docs/course/brief_v2.pdf`) and builds on the existing MaintiDoc code instead of replacing it.
 
 > Items marked **[to verify]** are assumptions about licences, APIs or third-party services. Check each against the original source before relying on it, and record the result in the source manifest (§10.3).
 
@@ -401,7 +401,7 @@ All of it is clearly labelled **synthetic demonstration data**.
 | Mailbox access | Gmail `gmail.readonly` only, with each user's own token, encrypted at rest and revocable; no access to other users' mailboxes; remote images and links in fetched emails are never loaded |
 | Logging | Metadata only: time, user ID, action, decision, tool, duration, Gmail message IDs. No raw emails, images, answers or tokens. 30-day retention |
 | Network | Outbound traffic allowed only to the snapshot sync (scheduled job), the WhatsApp API, and Google's OAuth and Gmail API endpoints (read-only, the user's own messages). No user data is sent to any other service while answering |
-| Encryption | Fernet for stored documents, payloads and ticket text (existing `vault.py`; key from DPAPI or `MAINTIDOC_DATA_KEY`) |
+| Encryption | Fernet for stored documents, payloads and ticket text (existing `security/vault.py`; key from DPAPI or `CYBERSEC_DATA_KEY`) |
 
 ---
 
@@ -478,10 +478,25 @@ Passing every test does not prove security in general. Failures and borderline c
 
 ---
 
-## 17. Migration from the current MaintiDoc code
+## 17. Code layout and migration
 
-| Current | Becomes |
+Phase 1 (domain-neutral code) and the repository reorganization are done. The package lives in `src/cybersecassist/` and is installed with `pip install -e .`. The domain is set in `config/domains/<domain>.yaml` and prompts are in `prompts/`.
+
+| Module (in `src/cybersecassist/`) | Next change |
 |---|---|
+| `settings.py`, `domain.py`, `prompts.py` | Add `config/domains/cybersec.yaml` (Phase 2) |
+| `knowledge/extraction.py` | Same for PDFs; add HTML and STIX loaders |
+| `knowledge/retrieval.py` | Add BGE-M3 sparse vectors and source metadata; same revision isolation |
+| `knowledge/sources.py` | Catalogue + licence manifest (`corpus/manifest.yaml`) |
+| `agent/schemas.py`, `agent/model.py`, `agent/graph.py` | New nodes `analyze_input` and intent planning; same verify / retry / clarification / approval pattern |
+| `services/maintenance/` (`store.py`, `server.py`, `client.py`) | Replaced by `services/incidents/` (tools in §7) in Phase 3 |
+| `security/accounts.py`, `security/signup.py`, `security/vault.py` | Roles are already `employee`/`analyst`; admin stays a flag |
+| `web/app.py`, `web/accounts_ui.py` | Web UI (chat, analysis, queue, approvals, Connect Gmail) |
+| New | `api/` (FastAPI), `channels/whatsapp.py`, `mailbox/gmail.py`, `ti/`, `emailscan.py`, `evaluation/`, `finetune/` |
+
+Each step keeps the test suite passing; tests are rewritten for the new domain as each module changes.
+
+---|---|
 | `extraction.py` | Same for PDFs; add HTML and STIX loaders |
 | `retrieval.py` | Add BGE-M3 sparse vectors and source metadata; same Qdrant collections and revision isolation |
 | `workflow.py` | New nodes `analyze_input` and intent planning; same verify / retry / clarification / approval pattern |

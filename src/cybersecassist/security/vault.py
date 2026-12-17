@@ -7,16 +7,18 @@ from pathlib import Path
 
 from cryptography.fernet import Fernet
 
+from cybersecassist.settings import env
+
 PREFIX = b"MD-FERNET-1:"
 
 
 @lru_cache(maxsize=16)
 def cipher(directory):
-    external_key = os.getenv("MAINTIDOC_DATA_KEY")
+    external_key = env("DATA_KEY")
     if external_key:
         return Fernet(external_key.encode("ascii"))
     if os.name != "nt":
-        raise RuntimeError("Configurez MAINTIDOC_DATA_KEY dans le gestionnaire de secrets.")
+        raise RuntimeError("Configurez CYBERSEC_DATA_KEY dans le gestionnaire de secrets.")
     import win32crypt
     path = Path(directory)
     path.mkdir(parents=True, exist_ok=True)
@@ -28,7 +30,7 @@ def cipher(directory):
             _, key = win32crypt.CryptUnprotectData(row[0], None, None, None, 1)
         else:
             key = Fernet.generate_key()
-            protected = win32crypt.CryptProtectData(key, "MaintiDoc", None, None, None, 1)
+            protected = win32crypt.CryptProtectData(key, "CyberSecAssist", None, None, None, 1)
             db.execute("INSERT INTO vault VALUES(1,?)", (protected,))
     return Fernet(key)
 
