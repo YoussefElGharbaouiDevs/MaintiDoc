@@ -16,6 +16,8 @@ from qdrant_client import QdrantClient, models
 
 
 TEXT_COLLECTION, IMAGE_COLLECTION = "cybersec_text", "cybersec_image"
+# Révision Hugging Face de BAAI/bge-m3 dont provient sparse_linear.pt (SHA-256 45c93804…5ad9).
+BGE_M3_REVISION = "5617a9f61b028005a4858fdac845db406aefb181"
 
 class Encoders:
     """Keep one transformer resident so retrieval can share RAM with local generation."""
@@ -39,6 +41,40 @@ class Encoders:
     @property
     def text(self):
         return self.load("BAAI/bge-m3")
+
+    def hybrid(self, texts, max_length=1024, batch_size=8):
+        """BGE-M3 dense (CLS normalisé) et sparse (poids lexicaux appris) en une seule passe."""
+        import torch
+        model, head = self.text, self._sparse_head()
+        tokenizer, transformer = model.tokenizer, model[0].auto_model
+        special = set(tokenizer.all_special_ids)
+        results = []
+        for offset in range(0, len(texts), batch_size):
+            tokens = tokenizer(texts[offset:offset + batch_size], padding=True, truncation=True,
+                               max_length=max_length, return_tensors="pt")
+            with torch.inference_mode():
+                hidden = transformer(**tokens).last_hidden_state
+                dense = torch.nn.functional.normalize(hidden[:, 0], dim=-1)
+                weights = torch.relu(head(hidden)).squeeze(-1)
+            for row in range(len(dense)):
+                sparse = {}
+                for token, weight, keep in zip(tokens["input_ids"][row].tolist(), weights[row].tolist(),
+                                               tokens["attention_mask"][row].tolist()):
+                    if keep and weight > 0 and token not in special:
+                        sparse[token] = max(sparse.get(token, 0.0), weight)
+                results.append((dense[row].numpy(), sparse))
+        return results
+
+    def _sparse_head(self):
+        if getattr(self, "_head", None) is None:
+            import torch
+            from huggingface_hub import hf_hub_download
+            path = hf_hub_download("BAAI/bge-m3", "sparse_linear.pt", revision=BGE_M3_REVISION)
+            state = torch.load(path, map_location="cpu", weights_only=True)
+            head = torch.nn.Linear(state["weight"].shape[1], 1)
+            head.load_state_dict(state)
+            self._head = head.eval()
+        return self._head
 
     @property
     def visual(self):

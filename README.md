@@ -61,6 +61,15 @@ Pour découper ces sources en fragments indexables dans `data/ingested/<source>/
 
 Chaque fragment porte les métadonnées de la conception (§6) : source, éditeur, version, date, licence et attribution, section, page, empreinte du fichier. Les PDF donnent des passages par section (d’après le sommaire), des lignes de tableau avec leurs en-têtes et des figures ; OWASP donne des passages et des lignes de tableau ; ATT&CK donne une fiche par technique, ses mesures d’atténuation et ses stratégies de détection. Les en-têtes et pieds de page répétés sont retirés. La commande ne refait le travail que si un fichier ou la version de découpage change ; un fichier modifié depuis son téléchargement est refusé.
 
+Pour indexer ces fragments dans Qdrant (`data/corpus_qdrant/`, ou le serveur `QDRANT_URL`) puis tester une question :
+
+```powershell
+.\.venv\Scripts\python.exe -m cybersecassist.knowledge.hybrid sync
+.\.venv\Scripts\python.exe -m cybersecassist.knowledge.hybrid search "How do I contain a ransomware infection?"
+```
+
+La recherche est hybride : BGE-M3 produit en une passe un vecteur dense et un vecteur sparse (poids lexicaux appris, `sparse_linear.pt` de la révision `5617a9f` du modèle), fusionnés par RRF dans Qdrant. Un identifiant ATT&CK cité (`T1566.001`, `M1017`) ramène directement sa fiche. Les guides et ATT&CK (trois quarts du corpus) fournissent des candidats séparément, pour qu’ATT&CK n’évince pas les procédures. L’ordre final fusionne le rang de la recherche hybride et celui du cross-encoder, qui n’est pas encore affiné ; au plus deux fragments par section et quatre par source sont gardés. La première indexation complète prend environ 80 minutes sur CPU. Les figures (CLIP) n’accompagnent une réponse que si leur section figure parmi les preuves. Un filtre limite les résultats aux groupes autorisés ; le corpus public porte le groupe `all`. `sync` ne réindexe qu’une source dont l’ingestion a changé et retire les anciennes révisions.
+
 | Source | Version | Licence |
 | --- | --- | --- |
 | NIST SP 800-61 Rev. 3 | Avril 2025 | Non soumis au droit d’auteur aux États-Unis ; attribution demandée |
