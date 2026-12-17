@@ -53,6 +53,14 @@ Les documents de référence ne sont pas stockés dans Git. `corpus/manifest.yam
 
 Un fichier dont l’empreinte diffère du manifeste est refusé et supprimé. Pour ajouter une source, vérifier d’abord sa licence, créer son entrée sans `sha256`, puis lancer `fetch --record --only <id>`. `licence_status` indique si la licence a été lue dans la source elle-même (`verified`) ou reste à confirmer (`to_verify`).
 
+Pour découper ces sources en fragments indexables dans `data/ingested/<source>/` :
+
+```powershell
+.\.venv\Scripts\python.exe -m cybersecassist.knowledge.ingest
+```
+
+Chaque fragment porte les métadonnées de la conception (§6) : source, éditeur, version, date, licence et attribution, section, page, empreinte du fichier. Les PDF donnent des passages par section (d’après le sommaire), des lignes de tableau avec leurs en-têtes et des figures ; OWASP donne des passages et des lignes de tableau ; ATT&CK donne une fiche par technique, ses mesures d’atténuation et ses stratégies de détection. Les en-têtes et pieds de page répétés sont retirés. La commande ne refait le travail que si un fichier ou la version de découpage change ; un fichier modifié depuis son téléchargement est refusé.
+
 | Source | Version | Licence |
 | --- | --- | --- |
 | NIST SP 800-61 Rev. 3 | Avril 2025 | Non soumis au droit d’auteur aux États-Unis ; attribution demandée |

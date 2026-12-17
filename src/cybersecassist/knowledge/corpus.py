@@ -13,6 +13,7 @@ from cybersecassist.settings import CORPUS_MANIFEST, corpus_dir
 
 USER_AGENT = "CyberSecAssist-corpus-fetch/0.2 (academic prototype)"
 LICENCE_STATUS = {"verified", "to_verify"}
+ROLES = {"content", "licence"}  # « licence » : conservé avec les données, jamais indexé.
 REQUIRED = ("id", "title", "publisher", "version", "licence", "licence_status", "attribution", "files")
 MAX_BYTES = 200 * 1024 * 1024
 
@@ -29,7 +30,8 @@ def load_manifest(path=CORPUS_MANIFEST):
         for item in entry["files"]:
             relative = PurePosixPath(item["path"])
             if (not item["url"].startswith("https://") or relative.is_absolute() or ".." in relative.parts
-                    or relative.parts[0] != entry["id"] or item["path"] in paths):
+                    or relative.parts[0] != entry["id"] or item["path"] in paths
+                    or item.get("role", "content") not in ROLES):
                 raise ValueError(f"Fichier de manifeste invalide : {item['path']}")
             paths.add(item["path"])
     return data

@@ -9,6 +9,7 @@ sources:
   title: 'Incident Response Recommendations and Considerations for Cybersecurity Risk Management: A CSF 2.0 Community Profile (SP 800-61 Rev. 3)'
   publisher: NIST
   version: Rev. 3, final (April 2025)
+  published: 2025-04
   language: en
   kind: guidance
   use: Main incident-response reference
@@ -25,6 +26,7 @@ sources:
   title: The NIST Cybersecurity Framework (CSF) 2.0 (CSWP 29)
   publisher: NIST
   version: 2.0 (February 2024)
+  published: '2024-02-26'
   language: en
   kind: guidance
   use: Risk outcomes and ticket vocabulary
@@ -41,6 +43,7 @@ sources:
   title: Federal Government Cybersecurity Incident and Vulnerability Response Playbooks
   publisher: CISA
   version: November 2021, TLP:CLEAR edition (file uploaded August 2024)
+  published: 2021-11
   language: en
   kind: playbook
   use: Step-by-step incident and vulnerability procedures
@@ -58,6 +61,7 @@ sources:
   title: '#StopRansomware Guide'
   publisher: CISA, FBI, NSA, MS-ISAC
   version: October 2023 (file uploaded March 2025)
+  published: 2023-10
   language: en
   kind: playbook
   use: Ransomware prevention and response checklist
@@ -75,6 +79,7 @@ sources:
   title: 'Phishing Guidance: Stopping the Attack Cycle at Phase One'
   publisher: CISA, NSA, FBI, MS-ISAC
   version: October 2023
+  published: 2023-10
   language: en
   kind: guidance
   use: Phishing prevention and response
@@ -92,6 +97,7 @@ sources:
   title: MITRE ATT&CK® Enterprise (STIX 2.1)
   publisher: The MITRE Corporation
   version: v20.1 (2026-11-05), attack-stix-data@a8db2f5
+  published: '2026-11-05'
   language: en
   kind: stix
   use: Techniques, mitigations, detections; reranker training data
@@ -108,11 +114,13 @@ sources:
     path: mitre-attack-enterprise/LICENSE.txt
     sha256: 738144f7fb054722a4ef9d3367c51710341dc12fc574c6ac3a41daaaecd8bf5e
     bytes: 1354
+    role: licence
   downloaded: '2026-12-17'
 - id: owasp-top10-2025
   title: OWASP Top 10:2025 (English)
   publisher: OWASP Foundation
   version: 2025, OWASP/Top10@57db8ec
+  published: '2025'
   language: en
   kind: guidance
   use: Web vulnerability explanations
@@ -124,6 +132,7 @@ sources:
     path: owasp-top10-2025/LICENSE
     sha256: fd5524ce899b86f8a02c8de7005a6d22113f465a8262fd8b86e0e1d28c0f6f45
     bytes: 15519
+    role: licence
   - url: https://raw.githubusercontent.com/OWASP/Top10/57db8ec5ddbca1dfef5aa77cbb81951e94f714cf/2025/docs/en/index.md
     path: owasp-top10-2025/index.md
     sha256: 1453d2fdbd268031b13a9e89619fb044b5e92373c3e26c2fb9f633a22df26e65

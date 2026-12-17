@@ -195,6 +195,8 @@ The answer never shows a confidence percentage. It lists the evidence found and 
 
 **Chunk metadata:** `source_id`, `title`, `publisher`, `source_url`, `licence`, `document_version`, `publication_date`, `retrieved_at`, `language`, `document_type`, `section`, `page`, `element_id`, `groups`, `sha256`.
 
+**Ingestion (implemented, `knowledge/ingest.py`):** output in `data/ingested/<source_id>/chunks.jsonl`, rebuilt only when a file hash or the ingestion version changes. Chunk types: `texte` (packed to about 1,200 characters within one outline section), `tableau` (one row with its headers; continuation rows merged, including across pages), `image` (figures with their caption when one is found), and for ATT&CK `technique`, `mitigation` (per-technique mitigation text from the STIX relationships) and `detection`. ATT&CK chunks also carry `attack_id`, `parent_id` and `tactics`, which the reranker hard negatives need (§12). Groups, malware and campaigns are not ingested yet. The licence itself stays in the manifest; each chunk carries `licence_status` and `attribution`.
+
 **Freshness rule:** guidance documents are versioned. Threat intelligence (KEV, NVD, EPSS, phishing feeds) is **never** answered from the vector index; it always comes from the dated local snapshot through a tool, and the answer states the snapshot date.
 
 ---

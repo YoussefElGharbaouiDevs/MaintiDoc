@@ -1,0 +1,467 @@
+"""Ingestion du corpus : fichiers du manifeste → fragments avec métadonnées de source (conception §6).
+
+Chaque source produit <data>/ingested/<id>/chunks.jsonl (et images/*.png pour les figures des PDF).
+Un fichier absent du manifeste ou modifié depuis son téléchargement est refusé.
+"""
+import argparse
+import hashlib
+import io
+import json
+import re
+import shutil
+from collections import Counter, defaultdict
+from pathlib import Path
+
+import pymupdf
+from PIL import Image
+
+from cybersecassist.knowledge.corpus import load_manifest, manifest_entry
+from cybersecassist.settings import corpus_dir, data_dir
+
+INGEST_VERSION = "i1"  # À incrémenter quand le découpage ou les métadonnées changent.
+CHUNK_CHARS = 1200
+MIN_IMAGE = (120, 85)
+DEFAULT_GROUPS = ["all"]  # Corpus public : visible par tous les groupes.
+
+
+def ingested_dir():
+    return data_dir() / "ingested"
+
+
+# ---------------------------------------------------------------- découpage commun
+
+def pack(paragraphs, limit=CHUNK_CHARS):
+    """Regroupe des paragraphes jusqu’à `limit` caractères ; coupe aux phrases un paragraphe trop long."""
+    pieces = []
+    for paragraph in paragraphs:
+        paragraph = paragraph.strip()
+        if len(paragraph) <= limit:
+            pieces.append(paragraph)
+            continue
+        sentence_group = ""
+        for sentence in re.split(r"(?<=[.!?;])\s+", paragraph):
+            while len(sentence) > limit:
+                if sentence_group:
+                    pieces.append(sentence_group)
+                    sentence_group = ""
+                pieces.append(sentence[:limit])
+                sentence = sentence[limit:]
+            if sentence_group and len(sentence_group) + len(sentence) + 1 > limit:
+                pieces.append(sentence_group)
+                sentence_group = sentence
+            else:
+                sentence_group = f"{sentence_group} {sentence}".strip()
+        if sentence_group:
+            pieces.append(sentence_group)
+    chunks, current = [], ""
+    for piece in filter(None, pieces):
+        if current and len(current) + len(piece) + 2 > limit:
+            chunks.append(current)
+            current = piece
+        else:
+            current = f"{current}\n\n{piece}" if current else piece
+    if current:
+        chunks.append(current)
+    return chunks
+
+
+def row_text(header, row):
+    return " | ".join(f"{label}: {value}" if label else value
+                      for label, value in zip(header, row) if value)
+
+
+def base_metadata(entry, item):
+    return {"source_id": entry["id"], "title": entry["title"], "publisher": entry["publisher"],
+            "source_url": item["url"], "licence_status": entry["licence_status"],
+            "attribution": entry["attribution"], "document_version": entry["version"],
+            "publication_date": str(entry.get("published", "")), "retrieved_at": entry.get("downloaded"),
+            "language": entry.get("language", "en"), "document_type": entry.get("kind", "guidance"),
+            "groups": entry.get("groups", DEFAULT_GROUPS), "sha256": item["sha256"]}
+
+
+# ---------------------------------------------------------------- PDF
+
+def _footer_key(line):
+    """Ligne d’en-tête ou de pied sans ses numéros (les numéros de page varient)."""
+    return re.sub(r"\d+", "#", line.strip())
+
+
+def _boilerplate(doc):
+    """Lignes répétées en haut ou en bas de page sur au moins 40 % des pages (en-têtes, pieds)."""
+    counts = Counter()
+    for page in doc:
+        lines = [line.strip() for line in page.get_text().splitlines() if line.strip()]
+        counts.update({_footer_key(line) for line in lines[:3] + lines[-3:]})
+    threshold = max(3, doc.page_count * 0.4)
+    return {key for key, count in counts.items() if count >= threshold}
+
+
+def _norm(text):
+    return re.sub(r"\W+", " ", text).strip().lower()
+
+
+def _page_tables(page):
+    found = []
+    try:
+        for table in page.find_tables().tables:
+            rows = [[re.sub(r"\s+", " ", str(cell or "")).strip() for cell in row] for row in table.extract()]
+            rows = [row for row in rows if any(row)]
+            box = pymupdf.Rect(table.bbox)
+            band = page.rect.height * 0.08
+            if rows and not (box.y1 <= page.rect.y0 + band or box.y0 >= page.rect.y1 - band):
+                found.append((box, rows))
+    except Exception:
+        pass  # Le détecteur de tableaux échoue sur certaines pages ; le texte reste indexé.
+    return found
+
+
+class _Rows:
+    """Lignes de tableau d’une source ; fusionne les lignes de continuation (première cellule vide),
+    y compris d’une page à l’autre, et reprend l’en-tête d’un tableau poursuivi sans en-tête."""
+
+    def __init__(self):
+        self.header, self.rows = None, []
+
+    def table(self, rows, page, section):
+        first = rows[0]
+        if self.header and len(first) == len(self.header) and first == self.header:
+            rows = rows[1:]
+        elif self.header and len(first) == len(self.header) and not first[0]:
+            pass  # Suite du tableau de la page précédente, sans en-tête répété.
+        elif len(rows) >= 2:
+            self.header, rows = first, rows[1:]
+        else:
+            self.header = None
+        for row in rows:
+            continuation = self.rows and self.header and len(row) == len(self.header) and not row[0] \
+                and self.rows[-1]["cells"] is not None and len(self.rows[-1]["cells"]) == len(row)
+            if continuation:
+                previous = self.rows[-1]["cells"]
+                self.rows[-1]["cells"] = [f"{a} {b}".strip() for a, b in zip(previous, row)]
+            else:
+                self.rows.append({"cells": row, "header": self.header, "page": page, "section": section})
+
+
+def load_pdf(path, entry, item, images_dir):
+    data = Path(path).read_bytes()
+    doc = pymupdf.open(stream=data, filetype="pdf")
+    meta = base_metadata(entry, item)
+    boilerplate = _boilerplate(doc)
+    toc = doc.get_toc()
+    headings = defaultdict(list)  # Un même titre peut exister à plusieurs niveaux : on garde le couple.
+    for level, title, page in toc:
+        headings[page].append((level, title.strip()))
+    section_path, chunks, paragraphs, seen_images, table_rows = [], [], [], set(), _Rows()
+
+    def current_section():
+        return " › ".join(section_path) if section_path else entry["title"]
+
+    def flush():
+        """Le texte s’accumule d’une page à l’autre et n’est découpé qu’au changement de section."""
+        if paragraphs:
+            first_page = paragraphs[0][0]
+            for text in pack([text for _, text in paragraphs]):
+                chunks.append({**meta, "id": f"{entry['id']}/p{first_page:03d}-t{len(chunks):04d}", "type": "texte",
+                               "page": first_page, "section": current_section(), "text": text})
+            paragraphs.clear()
+
+    def enter(heading):
+        level, title = heading
+        flush()
+        del section_path[level - 1:]
+        section_path.append(title)
+
+    for page_index, page in enumerate(doc):
+        number = page_index + 1
+        tables = _page_tables(page)
+        pending = list(headings.get(number, []))
+        for x0, y0, x1, y1, text, _, block_type in page.get_text("blocks", sort=True):
+            if block_type != 0:
+                continue
+            box = pymupdf.Rect(x0, y0, x1, y1)
+            if any((box & rect).get_area() > 0.5 * box.get_area() for rect, _ in tables if box.intersects(rect)):
+                continue
+            lines = [line.strip() for line in text.splitlines()
+                     if line.strip() and _footer_key(line) not in boilerplate and not line.strip().isdigit()]
+            if not lines:
+                continue
+            block = " ".join(lines)
+            match = next((h for h in pending if _norm(h[1]) and _norm(block).startswith(_norm(h[1]))), None)
+            if match:
+                index = pending.index(match)
+                for skipped in pending[:index]:  # Titres précédents non retrouvés : on garde l’ordre du sommaire.
+                    enter(skipped)
+                del pending[:index + 1]
+                enter(match)
+                title = match[1]
+                block = block[len(title):].strip() if block.lower().startswith(title.lower()) else ""
+                if not block:
+                    continue
+            paragraphs.append((number, block))
+        for heading in pending:  # Titre absent des blocs : la section change quand même.
+            enter(heading)
+        for _, rows in tables:
+            table_rows.table(rows, number, current_section())
+        captions = re.findall(r"^\s*((?:Figure|Fig\.)\s*\d+[.:]?[^\n]*)", page.get_text(), re.MULTILINE)
+        page_images = []
+        for image_index, info in enumerate(page.get_images(full=True), 1):
+            if info[2] < MIN_IMAGE[0] or info[3] < MIN_IMAGE[1] or info[0] in seen_images:
+                continue
+            seen_images.add(info[0])
+            try:
+                picture = Image.open(io.BytesIO(doc.extract_image(info[0])["image"])).convert("RGB")
+            except Exception:
+                continue
+            if picture.width < MIN_IMAGE[0] or picture.height < MIN_IMAGE[1]:
+                continue
+            identifier = f"{entry['id']}/p{number:03d}-img{image_index:02d}"
+            target = Path(images_dir) / (identifier.split("/", 1)[1] + ".png")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            picture.save(target, format="PNG")
+            page_images.append({**meta, "id": identifier, "type": "image", "page": number,
+                                "section": current_section(), "image": target.name,
+                                "width": picture.width, "height": picture.height, "text": current_section()})
+        if len(page_images) == len(captions) == 1:
+            page_images[0]["text"] = captions[0].strip()
+        chunks.extend(page_images)
+    flush()
+    for index, row in enumerate(table_rows.rows, 1):
+        header, cells = row["header"], row["cells"]
+        text = row_text(header, cells) if header else " | ".join(cell for cell in cells if cell)
+        if text:
+            chunks.append({**meta, "id": f"{entry['id']}/p{row['page']:03d}-r{index:04d}", "type": "tableau",
+                           "page": row["page"], "section": row["section"], "text": text})
+    doc.close()
+    return chunks
+
+
+# ---------------------------------------------------------------- Markdown (OWASP)
+
+MD_NOISE = [(re.compile(r"!\[[^\]]*\]\([^)]*\)(\{[^}]*\})?"), ""),        # images et attributs mkdocs
+            (re.compile(r"\{:[^}]*\}"), ""),
+            (re.compile(r"\[([^\]]+)\]\([^)]*\)"), r"\1"),                   # liens → texte
+            (re.compile(r"<[^>]+>"), " ")]
+
+
+def clean_markdown(text):
+    for pattern, replacement in MD_NOISE:
+        text = pattern.sub(replacement, text)
+    return re.sub(r"[ \t]+", " ", text).strip()
+
+
+def _table_cells(line):
+    return [clean_markdown(cell) for cell in line.strip().strip("|").split("|")]
+
+
+def html_tables(text):
+    """Remplace chaque <table> HTML simple par un tableau Markdown, pour le même traitement par lignes."""
+    def convert(match):
+        rows = []
+        for row in re.findall(r"<tr[^>]*>(.*?)</tr>", match.group(0), re.S | re.I):
+            cells = [clean_markdown(" ".join(cell.split())) for cell in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row, re.S | re.I)]
+            if cells:
+                rows.append("| " + " | ".join(cell.replace("|", "/") for cell in cells) + " |")
+        return "\n" + "\n".join(rows) + "\n"
+    return re.sub(r"<table[^>]*>.*?</table>", convert, text, flags=re.S | re.I)
+
+
+def load_markdown(path, entry, item, images_dir=None):
+    meta = base_metadata(entry, item)
+    document = Path(item["path"]).stem
+    section_path, chunks, paragraphs, table = [], [], [], []
+    current = []
+
+    def section():
+        return " › ".join(section_path) if section_path else document
+
+    def flush_text():
+        if current:
+            paragraphs.append(" ".join(current))
+            current.clear()
+
+    def flush_all():
+        flush_text()
+        for text in pack([p for p in paragraphs if p]):
+            chunks.append({**meta, "id": f"{entry['id']}/{document}-t{len(chunks):04d}", "type": "texte",
+                           "page": None, "document": document, "section": section(), "text": text})
+        paragraphs.clear()
+
+    def flush_table():
+        if len(table) >= 2:
+            header, *body = table
+            for row in body:
+                chunks.append({**meta, "id": f"{entry['id']}/{document}-t{len(chunks):04d}", "type": "tableau",
+                               "page": None, "document": document, "section": section(),
+                               "text": row_text(header, row)})
+        table.clear()
+
+    for raw in html_tables(Path(path).read_text(encoding="utf-8")).splitlines():
+        line = raw.rstrip()
+        heading = re.match(r"^(#{1,6})\s+(.*)$", line)
+        if line.lstrip().startswith("|"):
+            flush_text()
+            if not re.fullmatch(r"\s*\|?[\s:|-]+\|?\s*", line):
+                table.append(_table_cells(line))
+            continue
+        flush_table()
+        if heading:
+            flush_all()
+            level, title = len(heading.group(1)), clean_markdown(heading.group(2))
+            del section_path[level - 1:]
+            section_path.append(title)
+        elif not line.strip():
+            flush_text()
+        else:
+            text = clean_markdown(line)
+            if text:
+                current.append(text)
+    flush_table()
+    flush_all()
+    return chunks
+
+
+# ---------------------------------------------------------------- STIX (MITRE ATT&CK)
+
+def clean_stix(text):
+    text = re.sub(r"\(Citation:[^)]*\)", "", text or "")
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"</?code>", "`", text)
+    return re.sub(r"[ \t]+", " ", re.sub(r"<[^>]+>", "", text)).strip()
+
+
+def _attack_id(item):
+    reference = next((r for r in item.get("external_references", []) if r.get("source_name") == "mitre-attack"), {})
+    return reference.get("external_id"), reference.get("url")
+
+
+def _active(item):
+    return not item.get("revoked") and not item.get("x_mitre_deprecated")
+
+
+def load_stix(path, entry, item, images_dir=None):
+    meta = base_metadata(entry, item)
+    with open(path, encoding="utf-8") as source:
+        objects = json.load(source)["objects"]
+    by_id = {o["id"]: o for o in objects}
+    tactics = {o["x_mitre_shortname"]: o["name"] for o in objects if o["type"] == "x-mitre-tactic"}
+    techniques = {o["id"]: o for o in objects if o["type"] == "attack-pattern" and _active(o)}
+    mitigations, detections, parents = defaultdict(list), defaultdict(list), {}
+    for relation in objects:
+        if relation["type"] != "relationship" or not _active(relation):
+            continue
+        source, target = by_id.get(relation["source_ref"]), by_id.get(relation["target_ref"])
+        if not source or not target or not _active(source) or target["id"] not in techniques:
+            continue
+        kind = relation["relationship_type"]
+        if kind == "mitigates":
+            mitigations[target["id"]].append((source, clean_stix(relation.get("description"))))
+        elif kind == "detects":
+            detections[target["id"]].append(source)
+        elif kind == "subtechnique-of":
+            parents[source["id"]] = target
+    chunks = []
+
+    def add(identifier, kind, section, text, url, **extra):
+        for index, part in enumerate(pack(re.split(r"\n+", text))):
+            if index:
+                part = f"{section} ({kind}, continued)\n\n{part}"
+            chunks.append({**meta, "id": f"{entry['id']}/{identifier}-{kind}-{index}", "type": kind,
+                           "page": None, "section": section, "text": part, "attack_url": url, **extra})
+
+    for stix_id, technique in techniques.items():
+        attack_id, url = _attack_id(technique)
+        if not attack_id:
+            continue
+        parent = parents.get(stix_id)
+        parent_id = _attack_id(parent)[0] if parent else None
+        name = f"{parent['name']}: {technique['name']}" if parent else technique["name"]
+        phases = [tactics.get(p["phase_name"], p["phase_name"]) for p in technique.get("kill_chain_phases", [])]
+        header = (f"{attack_id} {name}. Tactics: {', '.join(phases) or 'none'}. "
+                  f"Platforms: {', '.join(technique.get('x_mitre_platforms', [])) or 'unspecified'}.")
+        extra = {"attack_id": attack_id, "parent_id": parent_id, "tactics": phases}
+        section = f"{attack_id} {name}"
+        add(attack_id, "technique", section, f"{header}\n\n{clean_stix(technique.get('description'))}", url, **extra)
+        lines = []
+        for mitigation, how in sorted(mitigations.get(stix_id, []), key=lambda pair: _attack_id(pair[0])[0] or ""):
+            lines.append(f"{_attack_id(mitigation)[0]} {mitigation['name']}: {how or clean_stix(mitigation.get('description'))}")
+        if lines:
+            add(attack_id, "mitigation", section, f"Mitigations for {attack_id} {name}:\n" + "\n".join(lines), url, **extra)
+        strategies = [f"{_attack_id(d)[0]} {d['name']}" for d in detections.get(stix_id, [])]
+        if strategies:
+            add(attack_id, "detection", section, f"Detection strategies for {attack_id} {name}: " + "; ".join(strategies),
+                url, **extra)
+    for mitigation in objects:
+        if mitigation["type"] == "course-of-action" and _active(mitigation):
+            attack_id, url = _attack_id(mitigation)
+            if attack_id and attack_id.startswith("M"):
+                add(attack_id, "mitigation", f"{attack_id} {mitigation['name']}",
+                    f"{attack_id} {mitigation['name']} (mitigation).\n\n{clean_stix(mitigation.get('description'))}",
+                    url, attack_id=attack_id, parent_id=None, tactics=[])
+    return chunks
+
+
+# ---------------------------------------------------------------- orchestration
+
+LOADERS = {".pdf": load_pdf, ".md": load_markdown, ".json": load_stix}
+
+
+def ingest(data, root=None, output=None, only=None, force=False):
+    """Ingère chaque source du manifeste ; ne refait le travail que si les fichiers ou INGEST_VERSION changent."""
+    root, output = Path(root or corpus_dir()), Path(output or ingested_dir())
+    report = {}
+    for entry in data["sources"]:
+        if only and entry["id"] not in only:
+            continue
+        files = [item for item in entry["files"] if item.get("role", "content") == "content"]
+        state = {"ingest_version": INGEST_VERSION, "files": {item["path"]: item.get("sha256") for item in files}}
+        folder = output / entry["id"]
+        state_file = folder / "state.json"
+        if not force and state_file.exists():
+            previous = json.loads(state_file.read_text(encoding="utf-8"))
+            if {k: previous.get(k) for k in state} == state:
+                report[entry["id"]] = {"status": "up to date", **previous["counts"]}
+                continue
+        refused = [item["path"] for item in files
+                   if not (root / item["path"]).exists() or manifest_entry(data, root, root / item["path"]) is not entry]
+        if refused:
+            report[entry["id"]] = {"status": "refused: missing or changed file", "files": refused}
+            continue
+        staging = output / f".{entry['id']}.tmp"
+        shutil.rmtree(staging, ignore_errors=True)
+        chunks = []
+        for item in files:
+            loader = LOADERS.get(Path(item["path"]).suffix.lower())
+            if loader is None:
+                raise ValueError(f"Aucun chargeur pour {item['path']}")
+            chunks.extend(loader(root / item["path"], entry, item, staging / "images"))
+        staging.mkdir(parents=True, exist_ok=True)
+        with open(staging / "chunks.jsonl", "w", encoding="utf-8") as out:
+            for chunk in chunks:
+                out.write(json.dumps(chunk, ensure_ascii=False) + "\n")
+        counts = dict(Counter(chunk["type"] for chunk in chunks))
+        content = hashlib.sha256((staging / "chunks.jsonl").read_bytes()).hexdigest()
+        state.update(counts=counts, chunks_sha256=content)
+        (staging / "state.json").write_text(json.dumps(state, indent=2), encoding="utf-8")
+        shutil.rmtree(folder, ignore_errors=True)
+        staging.rename(folder)
+        report[entry["id"]] = {"status": "ingested", **counts}
+    return report
+
+
+def read_chunks(source_id, output=None):
+    with open(Path(output or ingested_dir()) / source_id / "chunks.jsonl", encoding="utf-8") as source:
+        return [json.loads(line) for line in source]
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Découper les sources du manifeste en fragments indexables.")
+    parser.add_argument("--only", nargs="+", metavar="ID")
+    parser.add_argument("--force", action="store_true", help="refaire l’ingestion même si rien n’a changé")
+    args = parser.parse_args()
+    for source_id, result in ingest(load_manifest(), only=args.only, force=args.force).items():
+        status = result.pop("status")
+        print(f"{source_id:28} {status:14} {result}")
+
+
+if __name__ == "__main__":
+    main()
