@@ -5,6 +5,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_DIR = PROJECT_ROOT / "config"
 PROMPT_DIR = PROJECT_ROOT / "prompts"
+CORPUS_MANIFEST = PROJECT_ROOT / "corpus" / "manifest.yaml"
 DEFAULT_DOMAIN_FILE = CONFIG_DIR / "domains" / "san_demo.yaml"
 TESSDATA_DIR = PROJECT_ROOT / "data" / "tessdata"
 PREFIX, LEGACY_PREFIX = "CYBERSEC_", "MAINTIDOC_"
@@ -21,3 +22,7 @@ def data_dir():
 
 def domain_file():
     return Path(env("DOMAIN", DEFAULT_DOMAIN_FILE)).resolve()
+
+
+def corpus_dir():
+    return data_dir() / "corpus"

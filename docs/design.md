@@ -309,12 +309,14 @@ For vulnerabilities, the answer shows CVSS, KEV status and EPSS separately and d
 
 | Source | Use | Licence / terms |
 |---|---|---|
-| NIST SP 800-61 Rev. 3 | Main incident-response reference | US government work **[to verify]** |
+| NIST SP 800-61 Rev. 3 | Main incident-response reference | Not subject to copyright in the US; attribution appreciated (stated in the document) |
 | NIST CSF 2.0 (+ machine-readable reference data) | Risk outcomes, ticket vocabulary | US government work **[to verify]** |
-| CISA incident and vulnerability response playbooks | Step-by-step procedures | US government work **[to verify]** |
-| CISA StopRansomware guide; phishing guidance | Ransomware and phishing procedures | US government work **[to verify]** |
-| MITRE ATT&CK (STIX 2.1, `mitre-attack/attack-stix-data`) | Techniques, mitigations, detections; reranker data | MITRE terms of use, attribution **[to verify]** |
-| OWASP Top 10 | Web vulnerability explanations | CC BY-SA 4.0 **[to verify]** |
+| CISA incident and vulnerability response playbooks | Step-by-step procedures | US government work, TLP:CLEAR **[to verify]** |
+| CISA StopRansomware guide; phishing guidance | Ransomware and phishing procedures | US government work, TLP:CLEAR **[to verify]** |
+| MITRE ATT&CK (STIX 2.1, `mitre-attack/attack-stix-data`, v20.1) | Techniques, mitigations, detections; reranker data | MITRE licence: royalty-free; reproduce the copyright notice and `LICENSE.txt` (verified) |
+| OWASP Top 10:2025 | Web vulnerability explanations | CC BY-SA 4.0 (verified) |
+
+Downloaded on 2026-12-17 (24 files, about 60 MB); exact URLs, versions and SHA-256 are in `corpus/manifest.yaml`.
 
 ### 10.2 French sources (needed for the French evaluation set)
 
@@ -328,7 +330,7 @@ For vulnerabilities, the answer shows CVSS, KEV status and EPSS separately and d
 
 ### 10.3 Source manifest
 
-`data/manifests/sources.yaml`, one entry per resource: name, publisher, URL, download date, version, licence and permitted use, SHA-256, update frequency, processing steps, known limits. Ingestion refuses any file without a manifest entry.
+`corpus/manifest.yaml` (versioned in Git; the downloaded files themselves stay out of Git), one entry per resource: name, publisher, URL, download date, version, licence and permitted use, SHA-256, update frequency, processing steps, known limits. Ingestion refuses any file without a manifest entry.
 
 ---
 
@@ -487,25 +489,12 @@ Phase 1 (domain-neutral code) and the repository reorganization are done. The pa
 | `settings.py`, `domain.py`, `prompts.py` | Add `config/domains/cybersec.yaml` (Phase 2) |
 | `knowledge/extraction.py` | Same for PDFs; add HTML and STIX loaders |
 | `knowledge/retrieval.py` | Add BGE-M3 sparse vectors and source metadata; same revision isolation |
-| `knowledge/sources.py` | Catalogue + licence manifest (`corpus/manifest.yaml`) |
+| `knowledge/sources.py` | Catalogue + licence manifest (`corpus/manifest.yaml`, §10.3) |
 | `agent/schemas.py`, `agent/model.py`, `agent/graph.py` | New nodes `analyze_input` and intent planning; same verify / retry / clarification / approval pattern |
 | `services/maintenance/` (`store.py`, `server.py`, `client.py`) | Replaced by `services/incidents/` (tools in §7) in Phase 3 |
 | `security/accounts.py`, `security/signup.py`, `security/vault.py` | Roles are already `employee`/`analyst`; admin stays a flag |
 | `web/app.py`, `web/accounts_ui.py` | Web UI (chat, analysis, queue, approvals, Connect Gmail) |
 | New | `api/` (FastAPI), `channels/whatsapp.py`, `mailbox/gmail.py`, `ti/`, `emailscan.py`, `evaluation/`, `finetune/` |
-
-Each step keeps the test suite passing; tests are rewritten for the new domain as each module changes.
-
----|---|
-| `extraction.py` | Same for PDFs; add HTML and STIX loaders |
-| `retrieval.py` | Add BGE-M3 sparse vectors and source metadata; same Qdrant collections and revision isolation |
-| `workflow.py` | New nodes `analyze_input` and intent planning; same verify / retry / clarification / approval pattern |
-| `maintenance.py`, `maintenance_server.py`, `maintenance_client.py` | `incidents.py`, `incident_server.py`, `incident_client.py` (tools in §7) |
-| `security.py`, `signup.py`, `account_ui.py` | Roles `lecteur/technicien` → `employee/analyst/admin`; groups kept |
-| `manuals.py` | `sources.py`: catalogue + licence manifest |
-| `vault.py` | Unchanged |
-| `app.py` | Web UI (chat, analysis, queue, approvals) |
-| New | `api/` (FastAPI), `channels/whatsapp.py`, `mailbox/gmail.py` (OAuth + read-only fetch), `ti/` (snapshot sync and lookups), `emailscan.py`, `prompts/`, `evaluation/`, `finetune/` |
 
 Each step keeps the test suite passing; tests are rewritten for the new domain as each module changes.
 

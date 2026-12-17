@@ -15,7 +15,7 @@ CyberSecAssist est un assistant RAG multimodal et agentique pour la réponse aux
 | `src/cybersecassist/web/` | Interface Streamlit (`app.py`) et gestion des comptes (`accounts_ui.py`). |
 | `config/domains/` | Domaines : corpus fourni, service MCP, groupe, libellés et versions des prompts. `san_demo.yaml` est actif par défaut ; `CYBERSEC_DOMAIN` permet d’en choisir un autre. |
 | `prompts/` | Prompts versionnés (`plan_v1`, `answer_v1`, `evidence_check_v1`, `boundary_v1`). Chaque réponse affiche les versions utilisées. |
-| `corpus/` | Documents fournis avec le dépôt (`san_demo/` : manuel SAN pédagogique). |
+| `corpus/` | `manifest.yaml` : sources du corpus CyberSecAssist (URL, version, licence, SHA-256), et documents fournis avec le dépôt (`san_demo/` : manuel SAN pédagogique). |
 | `notebooks/` | Notebook de référence du professeur. |
 | `tests/` | Tests par domaine : recherche, workflow, service MCP, sécurité, inscription, configuration. `fixtures.py` contient les modèles déterministes. |
 | `docs/` | Conception (`design.md`), sujet du cours (`course/`), schémas de l’ancien prototype (`legacy/maintidoc/`). |
@@ -41,6 +41,27 @@ La consultation directe de l’historique et des tickets fonctionne après conne
 Après téléchargement de tous les poids, définir `$env:HF_HUB_OFFLINE='1'` dans PowerShell avant de lancer Streamlit pour travailler hors connexion.
 
 Pour générer et vérifier les réponses, démarrer Ollama sur la machine et installer le modèle vision-langage proposé avec `ollama pull qwen2.5vl:3b`. Utiliser « Tester Ollama » dans la barre latérale. Le modèle de 3 milliards de paramètres permet de cibler des ordinateurs plus modestes que la machine du prototype. La variable `CYBERSEC_MODEL` permet de sélectionner un autre modèle installé. [Ollama pour Windows](https://docs.ollama.com/windows) · [Fiche du modèle](https://ollama.com/library/qwen2.5vl:3b)
+
+## Corpus CyberSecAssist
+
+Les documents de référence ne sont pas stockés dans Git. `corpus/manifest.yaml` décrit chaque source : éditeur, version, licence, mention d’attribution, URL et empreinte SHA-256 de chaque fichier. Pour les télécharger dans `data/corpus/` (environ 60 Mo, `curl` requis) :
+
+```powershell
+.\.venv\Scripts\python.exe -m cybersecassist.knowledge.corpus fetch
+.\.venv\Scripts\python.exe -m cybersecassist.knowledge.corpus verify
+```
+
+Un fichier dont l’empreinte diffère du manifeste est refusé et supprimé. Pour ajouter une source, vérifier d’abord sa licence, créer son entrée sans `sha256`, puis lancer `fetch --record --only <id>`. `licence_status` indique si la licence a été lue dans la source elle-même (`verified`) ou reste à confirmer (`to_verify`).
+
+| Source | Version | Licence |
+| --- | --- | --- |
+| NIST SP 800-61 Rev. 3 | Avril 2025 | Non soumis au droit d’auteur aux États-Unis ; attribution demandée |
+| NIST CSF 2.0 (CSWP 29) | Février 2024 | Œuvre du gouvernement fédéral américain, à confirmer |
+| CISA, playbooks de réponse aux incidents et aux vulnérabilités | 2021 (TLP:CLEAR) | TLP:CLEAR, diffusion libre sous réserve du droit d’auteur, à confirmer |
+| CISA, #StopRansomware Guide | Octobre 2023 | Idem |
+| CISA, Phishing Guidance | Octobre 2023 | Idem |
+| MITRE ATT&CK Enterprise (STIX 2.1) | v20.1 | Licence MITRE : usage libre, reproduire la mention de copyright et `LICENSE.txt` |
+| OWASP Top 10:2025 (anglais) | 2025 | CC BY-SA 4.0 |
 
 ## Les cinq parties
 
