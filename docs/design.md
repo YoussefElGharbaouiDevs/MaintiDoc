@@ -382,13 +382,17 @@ All of it is clearly labelled **synthetic demonstration data**.
 | Item | Plan |
 |---|---|
 | Model | `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (current, multilingual, small) |
-| Data | 800–1,500 checked triplets (query, relevant passage, hard negative) |
+| Data | About 1,300 questions (English + French) on 684 passages, each with 1 relevant passage and 3 hard negatives (`finetune/dataset.py`, version `rr1`) |
 | Sources of triplets | ATT&CK: query → technique, with a **sibling sub-technique** as the hard negative (e.g. *Spearphishing Attachment* vs *Spearphishing Link*); NIST/CISA: query → right procedure step, with the step from the wrong phase as the hard negative (containment vs recovery); French versions from ANSSI material |
-| Generating queries | The model drafts candidate questions; **a person checks every kept triplet** (accept/fix/reject), with the reviewer recorded |
-| Split | Train / validation / test **by family** (phishing and email vs vulnerability and incident) **and by source document**, so no passage appears in two splits |
-| Training | `sentence-transformers` CrossEncoder, a few epochs, early stopping on validation nDCG@5 |
+| Generating queries | `qwen3.5:4b` writes one English and one French question per passage, phrased as a user need, without IDs (prompt `rr_question_v1`). Automatic filters drop empty, over-long and duplicate questions, questions with identifiers or copying 8+ consecutive words of the passage, and questions whose passage is not in the hybrid top candidates |
+| Review | A person checks **every validation and test triplet** and a **random 20% of training triplets** (accept / fix / reject, "also correct" for a negative that answers too), on a review page that records the reviewer (`finetune/review.py`). The training sample measures the error rate of generated data, which is reported; above about 10%, the filters or prompt are fixed and the data regenerated rather than corrected by hand |
+| Split | Train / validation / test (about 70/15/15 per source) **by family**: ATT&CK parent technique, or the start of the section path for documents (depth chosen per source to give at least 10 families). No family, hence no passage, is in two splits, and negatives come only from the same split. With only 7 documents, a split by source document would leave the test set with one or two documents |
+| Hard negatives | One structural negative (a sibling ATT&CK sub-technique, else a technique with the same tactic, never the parent or a child; for documents, the same source at another phase; for OWASP, the same aspect of another category), then mined negatives from the hybrid candidates. Chunks of the positive's own unit (same technique or section) are never negatives |
+| Portability | Validation and test triplets store their hybrid candidates in order, so evaluation (no reranker, original, fine-tuned) runs from the JSONL files alone, e.g. on a GPU machine without the index |
+| Training | `finetune/train.py`: a plain PyTorch loop on the `sentence-transformers` CrossEncoder (base revision pinned), binary cross-entropy with the positive weighted by the number of negatives, 2 epochs by default, best epoch by validation nDCG@5 with the original model as epoch 0; bf16 on a recent GPU. The model card records the base model, data hash, parameters and per-epoch metrics |
+| Evaluation | `finetune/evaluate.py`: on the stored hybrid candidates, hybrid order vs each reranker alone and fused with the hybrid rank as in the app; overall, per language and per source; paired bootstrap 95% interval for fine-tuned minus original |
 | Comparison | (a) no reranker, (b) original reranker, (c) fine-tuned reranker, on nDCG@5, MRR@10, Recall@5 and final answer quality |
-| Tracking | MLflow run with data version, model revision and metrics; the report includes the result even if there is no gain |
+| Tracking | One JSON run record per training or evaluation in `data/finetune/runs/` (data version and hash, model revisions, parameters, metrics, environment), importable into MLflow when it is deployed; the report includes the result even if there is no gain |
 
 ---
 
