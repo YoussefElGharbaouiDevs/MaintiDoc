@@ -1,9 +1,13 @@
 import hashlib
 import io
+import os
+import tempfile
 import unittest
+from unittest.mock import patch
 
 from PIL import Image
 
+from cybersecassist import settings
 from cybersecassist.knowledge.retrieval import (TEXT_COLLECTION, SearchIndex, revision_key, select_evidence,
                                                 version_filter)
 from cybersecassist.knowledge.sources import list_manuals, read_manual, save_manual
@@ -45,6 +49,19 @@ class RetrievalTests(AnalystCase):
         figures = [{"page": 4, "id": "controller"}, {"page": 5, "id": "alarm-panel"}]
         result = select_evidence(texts, [figures], figures, page_limit=2, image_limit=1)
         self.assertEqual(result["images"][0]["id"], "alarm-panel")
+
+
+class RerankerChoiceTests(unittest.TestCase):
+    def test_finetuned_model_when_present_then_original_and_override(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {"CYBERSEC_DATA_DIR": folder}):
+            os.environ.pop("CYBERSEC_RERANKER", None)
+            self.assertEqual(settings.reranker_name(), settings.BASE_RERANKER)
+            model = settings.data_dir() / "models" / settings.FINETUNED_RERANKER
+            model.mkdir(parents=True)
+            (model / "config.json").write_text("{}")
+            self.assertEqual(settings.reranker_name(), str(model))
+            os.environ["CYBERSEC_RERANKER"] = "autre"
+            self.assertEqual(settings.reranker_name(), "autre")
 
 
 if __name__ == "__main__":

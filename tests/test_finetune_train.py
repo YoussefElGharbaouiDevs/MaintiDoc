@@ -4,6 +4,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from cybersecassist.finetune import evaluate as ev
 from cybersecassist.settings import PROJECT_ROOT
@@ -50,9 +51,27 @@ class MetricTests(unittest.TestCase):
         self.assertLessEqual(gain["low"], gain["difference"])
         self.assertLessEqual(gain["difference"], gain["high"])
 
+    def test_rank_fusion_keeps_a_strong_retrieval_candidate(self):
+        records = [{"id": n} for n in "abcdefghij"]
+        # « a », premier en recherche mais dernier pour le reranker, reste dans la première moitié (5e sur 10).
+        scores = [1, 10, 9, 8, 7, 6, 5, 4, 3, 2]
+        self.assertEqual([r["id"] for r in ev.fuse_rankings(records, scores)].index("a"), 4)
+        self.assertEqual(ev.fuse_rankings(records, list(range(10, 0, -1)))[0]["id"], "a")
+
     def test_relevant_outside_candidates_is_ignored(self):
         triplet = question("q", "alpha", ["p", "x"], ["p", "missing"])
         self.assertEqual(ev.per_question([triplet])[0]["ndcg@5"], 1.0)
+
+
+class PrecisionTests(unittest.TestCase):
+    def test_bf16_is_off_when_the_gpu_only_emulates_it(self):
+        import torch
+        from cybersecassist.finetune.train import native_bf16
+        with patch("torch.cuda.is_bf16_supported", side_effect=lambda including_emulation=True: including_emulation):
+            self.assertFalse(native_bf16(torch.device("cuda")))
+        with patch("torch.cuda.is_bf16_supported", return_value=True):
+            self.assertTrue(native_bf16(torch.device("cuda")))
+            self.assertFalse(native_bf16(torch.device("cpu")))
 
 
 @unittest.skipUnless(BASE_CACHE.exists(), "reranker d’origine absent du cache local")

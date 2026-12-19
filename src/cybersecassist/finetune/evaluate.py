@@ -1,8 +1,8 @@
 """Comparaison des rerankers (conception §12) : sans reranker, reranker d’origine, reranker affiné.
 
 Chaque question de validation ou de test porte ses candidats hybrides dans l’ordre (dataset.build) : on
-mesure l’ordre hybride seul, puis chaque reranker seul (« rerank ») et fusionné avec le rang hybride comme
-dans l’application (« fusion », hybrid.fuse_rankings). Fonctionne sans index ni corpus : seuls les JSONL.
+mesure l’ordre hybride seul, puis chaque reranker seul (« rerank ») et fusionné avec le rang des candidats,
+ancien classement de l’application (« fusion »). Fonctionne sans index ni corpus : seuls les JSONL.
 
 Métriques, sur les candidats de chaque question (pertinents = passage attendu, passages de la même unité,
 négatifs marqués « aussi correct » à la relecture) :
@@ -21,13 +21,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from cybersecassist.finetune.dataset import DATASET_VERSION, dataset_dir, final_triplets
-from cybersecassist.knowledge.hybrid import RANK_FUSION_K, fuse_rankings
-from cybersecassist.settings import data_dir
+from cybersecassist.settings import BASE_RERANKER, data_dir
 
-BASE_RERANKER = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
 BASE_RERANKER_REVISION = "1427fd652930e4ba29e8149678df786c240d8825"
 TEXT_CHARS = 2000  # Comme l’application : embed_text(chunk)[:2000].
 METRICS = ("ndcg@5", "mrr@10", "recall@5")
+RANK_FUSION_K = 20
 
 
 def ndcg(ranked, relevant, k=5):
@@ -65,6 +64,13 @@ def score(model, triplets, batch_size=64):
         scores.append(flat[start:start + len(triplet["candidates"])])
         start += len(triplet["candidates"])
     return scores
+
+
+def fuse_rankings(records, rerank_scores, k=RANK_FUSION_K):
+    """RRF du rang des candidats et du rang du reranker : ancien classement de l’application, gardé pour comparaison."""
+    rerank_rank = {i: rank for rank, i in enumerate(sorted(range(len(records)), key=lambda i: -float(rerank_scores[i])))}
+    order = sorted(range(len(records)), key=lambda i: -(1 / (k + i) + 1 / (k + rerank_rank[i])))
+    return [records[i] for i in order]
 
 
 def ranking(triplet, scores=None, mode="hybrid"):

@@ -6,6 +6,7 @@ import gc
 import os
 from pathlib import Path
 from cybersecassist.security.vault import seal, unseal
+from cybersecassist.settings import reranker_name
 import re
 import threading
 import uuid
@@ -86,7 +87,7 @@ class Encoders:
 
     @property
     def reranker(self):
-        return self.load("cross-encoder/mmarco-mMiniLMv2-L12-H384-v1", rerank=True)
+        return self.load(reranker_name(), rerank=True)
 
 
 def text_elements(texts, tables):

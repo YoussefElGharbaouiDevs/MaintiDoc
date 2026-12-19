@@ -28,7 +28,6 @@ PUBLIC_GROUP = "all"
 ATTACK_TYPES = ["technique", "mitigation", "detection"]
 ATTACK_ID = re.compile(r"\b(?:T\d{4}(?:\.\d{3})?|M1\d{3})\b", re.IGNORECASE)
 BATCH = 16
-RANK_FUSION_K = 20
 
 
 def embed_text(chunk):
@@ -40,17 +39,6 @@ def embed_text(chunk):
 
 def revision_of(state):
     return hashlib.sha256(f"{INDEX_VERSION}/{state['chunks_sha256']}".encode()).hexdigest()[:16]
-
-
-def fuse_rankings(records, rerank_scores, k=RANK_FUSION_K):
-    """RRF du rang de recherche hybride et du rang du reranker.
-
-    Le cross-encoder générique écarte parfois le meilleur candidat hybride (OWASP A05 pour une question
-    sur l’injection) ; la fusion garde ce signal tant que le reranker n’est pas affiné (conception §12).
-    """
-    rerank_rank = {i: rank for rank, i in enumerate(sorted(range(len(records)), key=lambda i: -float(rerank_scores[i])))}
-    order = sorted(range(len(records)), key=lambda i: -(1 / (k + i) + 1 / (k + rerank_rank[i])))
-    return [records[i] for i in order]
 
 
 def _match(key, values):
@@ -201,9 +189,10 @@ class CorpusIndex:
             exact = sorted((r for r in records if (r.get("attack_id") or "").upper() in cited),
                            key=lambda r: (r["attack_id"], ATTACK_TYPES.index(r["type"]), r["id"]))
             others = [r for r in records if r not in exact]
-            # Les fiches d’un identifiant cité restent en tête ; le reste est classé par fusion des rangs.
-            ranked = exact + (fuse_rankings(others, self.models.reranker.predict(
-                [(question, embed_text(r)[:2000]) for r in others])) if others else [])
+            # Les fiches d’un identifiant cité restent en tête ; le reranker classe seul le reste : l’ordre des
+            # candidats met toujours les guides avant ATT&CK, donc le fusionner pénalisait ATT&CK (conception §12).
+            scores = self.models.reranker.predict([(question, embed_text(r)[:2000]) for r in others]) if others else []
+            ranked = exact + [r for _, r in sorted(zip(scores, others), key=lambda pair: -float(pair[0]))]
             evidence, per, by_source = [], Counter(), Counter()
             for record in ranked:  # Diversité : plafonds par section et par source.
                 key = (record["source_id"], record["section"])

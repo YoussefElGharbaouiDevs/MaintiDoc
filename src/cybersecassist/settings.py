@@ -10,6 +10,8 @@ DEFAULT_DOMAIN_FILE = CONFIG_DIR / "domains" / "san_demo.yaml"
 TESSDATA_DIR = PROJECT_ROOT / "data" / "tessdata"
 PREFIX, LEGACY_PREFIX = "CYBERSEC_", "MAINTIDOC_"
 DEFAULT_MODEL = "qwen3.5:4b"
+BASE_RERANKER = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
+FINETUNED_RERANKER = "reranker-rr1-20261219T165929Z"  # Dossier de data/models/ retenu après évaluation (§12).
 DEFAULT_OLLAMA_HOST = "http://127.0.0.1:11434"
 
 
@@ -32,6 +34,12 @@ def corpus_dir():
 
 def model_name():
     return env("MODEL", DEFAULT_MODEL)
+
+
+def reranker_name():
+    """CYBERSEC_RERANKER, sinon le reranker affiné s’il est présent, sinon le modèle d’origine."""
+    finetuned = data_dir() / "models" / FINETUNED_RERANKER
+    return env("RERANKER") or (str(finetuned) if (finetuned / "config.json").exists() else BASE_RERANKER)
 
 
 def ollama_host():

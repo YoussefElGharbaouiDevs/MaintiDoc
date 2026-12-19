@@ -10,8 +10,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from cybersecassist.knowledge.hybrid import (CORPUS_COLLECTION, FIGURE_COLLECTION, CorpusIndex, embed_text,
-                                             fuse_rankings)
+from cybersecassist.knowledge.hybrid import CORPUS_COLLECTION, FIGURE_COLLECTION, CorpusIndex, embed_text
 
 VOCABULARY = ["ransomware", "phishing", "backup", "isolate", "report", "attachment", "logs", "contain"]
 
@@ -132,12 +131,17 @@ class HybridIndexTests(unittest.TestCase):
         self.assertEqual([f["id"] for f in result["images"]], ["cisa/fig"])
         self.assertTrue(result["images"][0]["bytes"].startswith(b"\x89PNG"))
 
-    def test_rank_fusion_keeps_a_strong_retrieval_candidate(self):
-        records = [{"id": n} for n in "abcdefghij"]
-        # « a », premier en recherche mais dernier pour le reranker, reste dans la première moitié (5e sur 10).
-        scores = [1, 10, 9, 8, 7, 6, 5, 4, 3, 2]
-        self.assertEqual([r["id"] for r in fuse_rankings(records, scores)].index("a"), 4)
-        self.assertEqual(fuse_rankings(records, list(range(10, 0, -1)))[0]["id"], "a")
+    def test_reranker_can_put_attack_before_the_guides(self):
+        guides = [chunk(f"g{n}", "c", "Report phishing.", section="Report") for n in range(8)]
+        for guide in guides:
+            self.write_source(guide["source_id"], [guide])
+        self.write_source("attack", [chunk("attack", "T1566", "Phishing attachment sent by mail.", section="T1566",
+                                           kind="technique", attack_id="T1566")])
+        self.index.sync()
+        records = self.index.candidates("phishing attachment mail", ["all"])
+        self.assertEqual(records[-1]["id"], "attack/T1566")  # Les guides forment la première réserve.
+        evidence = self.index.search("phishing attachment mail", ["all"])["evidence"]
+        self.assertEqual(evidence[0]["id"], "attack/T1566")
 
     def test_cited_technique_chunks_lead_and_guides_are_not_crowded_out(self):
         chunks = [chunk("attack", f"T1566.001-{kind}-{n}", f"Spearphishing {kind} {n}.", section="T1566.001",

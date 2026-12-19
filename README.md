@@ -68,7 +68,7 @@ Pour indexer ces fragments dans Qdrant (`data/corpus_qdrant/`, ou le serveur `QD
 .\.venv\Scripts\python.exe -m cybersecassist.knowledge.hybrid search "How do I contain a ransomware infection?"
 ```
 
-La recherche est hybride : BGE-M3 produit en une passe un vecteur dense et un vecteur sparse (poids lexicaux appris, `sparse_linear.pt` de la révision `5617a9f` du modèle), fusionnés par RRF dans Qdrant. Un identifiant ATT&CK cité (`T1566.001`, `M1017`) ramène directement sa fiche. Les guides et ATT&CK (trois quarts du corpus) fournissent des candidats séparément, pour qu’ATT&CK n’évince pas les procédures. L’ordre final fusionne le rang de la recherche hybride et celui du cross-encoder, qui n’est pas encore affiné ; au plus deux fragments par section et quatre par source sont gardés. La première indexation complète prend environ 80 minutes sur CPU. Les figures (CLIP) n’accompagnent une réponse que si leur section figure parmi les preuves. Un filtre limite les résultats aux groupes autorisés ; le corpus public porte le groupe `all`. `sync` ne réindexe qu’une source dont l’ingestion a changé et retire les anciennes révisions.
+La recherche est hybride : BGE-M3 produit en une passe un vecteur dense et un vecteur sparse (poids lexicaux appris, `sparse_linear.pt` de la révision `5617a9f` du modèle), fusionnés par RRF dans Qdrant. Un identifiant ATT&CK cité (`T1566.001`, `M1017`) ramène directement sa fiche. Les guides et ATT&CK (trois quarts du corpus) fournissent des candidats séparément, pour qu’ATT&CK n’évince pas les procédures. L’ordre final est celui du cross-encoder affiné (`data/models/reranker-rr1-20261219T165929Z`), ou du modèle d’origine si ce dossier est absent ; `CYBERSEC_RERANKER` permet d’en choisir un autre ; au plus deux fragments par section et quatre par source sont gardés. La première indexation complète prend environ 80 minutes sur CPU. Les figures (CLIP) n’accompagnent une réponse que si leur section figure parmi les preuves. Un filtre limite les résultats aux groupes autorisés ; le corpus public porte le groupe `all`. `sync` ne réindexe qu’une source dont l’ingestion a changé et retire les anciennes révisions.
 
 ### Données d’affinage du reranker
 
@@ -77,7 +77,7 @@ La recherche est hybride : BGE-M3 produit en une passe un vecteur dense et un ve
 .\.venv\Scripts\python.exe -m streamlit run src/cybersecassist/finetune/review.py
 ```
 
-`all` choisit environ 700 passages, fait écrire par le modèle local une question anglaise et une française pour chacun (environ 2 heures sur CPU, reprise possible après interruption), puis ajoute les négatifs difficiles et, pour la validation et le test, les candidats de la recherche hybride. Le résultat, dans `data/finetune/rr1/`, ne dépend plus de l’index : l’entraînement peut se faire sur une autre machine. La page de relecture présente toutes les questions de validation et de test et un cinquième des questions d’entraînement ; chaque décision est enregistrée avec le nom du relecteur. La relecture de `rr1` a été faite par un modèle d’IA (Claude Opus 5.5), pas par une personne : 17 % des questions d’entraînement contrôlées ont été rejetées (voir `docs/design.md`, §12).
+`all` choisit environ 700 passages, fait écrire par le modèle local une question anglaise et une française pour chacun (environ 2 heures sur CPU, reprise possible après interruption), puis ajoute les négatifs difficiles et, pour la validation et le test, les candidats de la recherche hybride. Le résultat, dans `data/finetune/rr1/`, ne dépend plus de l’index : l’entraînement peut se faire sur une autre machine. La page de relecture présente toutes les questions de validation et de test et un cinquième des questions d’entraînement ; chaque décision est enregistrée avec le nom du relecteur. La relecture de `rr1` a été faite par un modèle d’IA (Claude Opus 5.5), pas par une personne : toutes les questions ont été lues, entraînement compris, et 17 % des questions d’entraînement ont été rejetées (voir `docs/design.md`, §12).
 
 ### Affinage et comparaison du reranker
 
@@ -86,7 +86,7 @@ La recherche est hybride : BGE-M3 produit en une passe un vecteur dense et un ve
 .\.venv\Scripts\python.exe -m cybersecassist.finetune.evaluate --model data\models\reranker-rr1-<date>
 ```
 
-`train` affine `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (révision figée) avec une boucle PyTorch : un positif et trois négatifs difficiles par question, sélection de l’époque par nDCG@5 de validation, le modèle d’origine comptant comme époque 0. Le modèle et sa fiche (`reranker_card.json` : modèle de base, empreinte des données, paramètres, métriques par époque) vont dans `data/models/`. `evaluate` compare sur le test l’ordre hybride seul, le reranker d’origine et le reranker affiné, seuls et fusionnés avec le rang hybride comme dans l’application (nDCG@5, MRR@10, Recall@5, par langue et par source, écart apparié avec intervalle à 95 %). Chaque exécution est enregistrée dans `data/finetune/runs/`. Sans relecture de la validation et du test, les deux commandes refusent de tourner ; `--unreviewed` permet un essai, marqué provisoire.
+`train` affine `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (révision figée) avec une boucle PyTorch : un positif et trois négatifs difficiles par question, sélection de l’époque par nDCG@5 de validation, le modèle d’origine comptant comme époque 0. Le modèle et sa fiche (`reranker_card.json` : modèle de base, empreinte des données, paramètres, métriques par époque) vont dans `data/models/`. `evaluate` compare sur le test l’ordre hybride seul, le reranker d’origine et le reranker affiné, seuls et fusionnés avec le rang des candidats (ancien classement de l’application) (nDCG@5, MRR@10, Recall@5, par langue et par source, écart apparié avec intervalle à 95 %). Chaque exécution est enregistrée dans `data/finetune/runs/`. Sans relecture de la validation et du test, les deux commandes refusent de tourner ; `--unreviewed` permet un essai, marqué provisoire.
 
 **Sur une machine avec GPU NVIDIA.** Copier le dépôt et le dossier `data/finetune/rr1/` (le corpus et l’index ne sont pas nécessaires), puis :
 
@@ -98,6 +98,15 @@ uv pip install --python .venv\Scripts\python.exe -e .
 ```
 
 L’index `cu128` est un exemple **[à vérifier]** : prendre celui que pytorch.org indique pour la version de torch et le pilote installés. Le GPU est utilisé automatiquement (bf16 sur les cartes récentes). Le reranker de base (environ 470 Mo) se télécharge au premier lancement, ou se copie depuis `data/huggingface/` du portable avec `HF_HOME` pointant vers ce dossier. Rapporter ensuite le dossier du modèle et `data/finetune/runs/` sur le portable : le modèle tourne sur CPU sans changement.
+
+**Sur Kaggle (GPU gratuit).** Depuis Git Bash, créer l’archive à envoyer : le code de `src/` suivi par git et les données relues, sans `.env` ni clé.
+
+```bash
+mkdir -p data/kaggle
+git archive --format=zip -o data/kaggle/cybersecassist-rr1.zip --prefix=rr1/ --add-file=data/finetune/rr1/triplets.jsonl --add-file=data/finetune/rr1/reviews.jsonl --add-file=data/finetune/rr1/dataset.json --prefix=code/ HEAD src
+```
+
+Sur Kaggle : créer un jeu de données **privé** avec cette archive, importer `notebooks/reranker_kaggle.ipynb`, ajouter le jeu de données au notebook, choisir le GPU T4, activer Internet, puis « Run All ». Le notebook installe seulement les paquets manquants, entraîne, évalue sur le test et crée `resultats_reranker.zip`, à extraire dans `data/`. Le T4 ne gère pas bf16 nativement : l’entraînement s’y fait en précision normale.
 
 | Source | Version | Licence |
 | --- | --- | --- |

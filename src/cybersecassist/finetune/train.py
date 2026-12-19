@@ -40,6 +40,12 @@ def validate(model, triplets):
     return result
 
 
+def native_bf16(device):
+    """bf16 seulement si la carte le gère : par défaut PyTorch répond oui aussi pour une émulation lente (T4)."""
+    import torch
+    return device.type == "cuda" and torch.cuda.is_bf16_supported(including_emulation=False)
+
+
 def train(triplets, validation, output, epochs=2, batch_size=16, learning_rate=2e-5, warmup=0.1,
           max_length=512, seed=12, device=None, base=BASE_RERANKER, progress=print):
     import torch
@@ -55,7 +61,7 @@ def train(triplets, validation, output, epochs=2, batch_size=16, learning_rate=2
     optimizer = torch.optim.AdamW(network.parameters(), lr=learning_rate, weight_decay=0.01)
     schedule = get_linear_schedule_with_warmup(optimizer, int(warmup * steps), steps)
     loss_fn = torch.nn.BCEWithLogitsLoss(pos_weight=torch.tensor(float(NEGATIVES), device=device))
-    bf16 = device.type == "cuda" and torch.cuda.is_bf16_supported()
+    bf16 = native_bf16(device)
 
     history = [{"epoch": 0, "validation": validate(model, validation), "seconds": 0}]
     progress(f"epoch 0 (original) validation {history[0]['validation']}")
