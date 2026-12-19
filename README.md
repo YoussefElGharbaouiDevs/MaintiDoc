@@ -77,7 +77,7 @@ La recherche est hybride : BGE-M3 produit en une passe un vecteur dense et un ve
 .\.venv\Scripts\python.exe -m streamlit run src/cybersecassist/finetune/review.py
 ```
 
-`all` choisit environ 700 passages, fait écrire par le modèle local une question anglaise et une française pour chacun (environ 2 heures sur CPU, reprise possible après interruption), puis ajoute les négatifs difficiles et, pour la validation et le test, les candidats de la recherche hybride. Le résultat, dans `data/finetune/rr1/`, ne dépend plus de l’index : l’entraînement peut se faire sur une autre machine. La page de relecture présente toutes les questions de validation et de test et un cinquième des questions d’entraînement ; chaque décision est enregistrée avec le nom du relecteur.
+`all` choisit environ 700 passages, fait écrire par le modèle local une question anglaise et une française pour chacun (environ 2 heures sur CPU, reprise possible après interruption), puis ajoute les négatifs difficiles et, pour la validation et le test, les candidats de la recherche hybride. Le résultat, dans `data/finetune/rr1/`, ne dépend plus de l’index : l’entraînement peut se faire sur une autre machine. La page de relecture présente toutes les questions de validation et de test et un cinquième des questions d’entraînement ; chaque décision est enregistrée avec le nom du relecteur. La relecture de `rr1` a été faite par un modèle d’IA (Claude Opus 5.5), pas par une personne : 17 % des questions d’entraînement contrôlées ont été rejetées (voir `docs/design.md`, §12).
 
 ### Affinage et comparaison du reranker
 
