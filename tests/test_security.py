@@ -15,10 +15,10 @@ from cybersecassist.knowledge.retrieval import TEXT_COLLECTION, SearchIndex, rev
 from cybersecassist.security.accounts import DENIED, SESSION_SECONDS, authorize, disable_account, login_user, logout, set_account
 from cybersecassist.agent.graph import build_graph
 from cybersecassist.agent.schemas import Plan
-from tests.fixtures import APP_FILE, FixtureModels
+from tests.fixtures import APP_FILE, FixtureModels, SanCase
 
 
-class SecurityTests(unittest.TestCase):
+class SecurityTests(SanCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -91,7 +91,7 @@ class SecurityTests(unittest.TestCase):
         author = self.account("author")
         reader = self.account("reader", "employee")
         outsider = self.account("other", group="autre")
-        draft = dict(equipment_id=maintenance.EQUIPMENT, title="test", description="résumé privé")
+        draft = dict(equipment_id=maintenance.equipment(), title="test", description="résumé privé")
         token = maintenance.approve(self.db, author, draft)
         second_session = login_user(self.db, "author", self.password)
         with self.assertRaises(PermissionError):
@@ -99,14 +99,14 @@ class SecurityTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             maintenance.approve(self.db, reader, draft)
         tools = [("create_ticket", reader, {**draft, "approval_token": token}),
-                 ("get_equipment_history", outsider, {"equipment_id": maintenance.EQUIPMENT}),
-                 ("get_open_tickets", "identifiant-fictif", {"equipment_id": maintenance.EQUIPMENT})]
+                 ("get_equipment_history", outsider, {"equipment_id": maintenance.equipment()}),
+                 ("get_open_tickets", "identifiant-fictif", {"equipment_id": maintenance.equipment()})]
         for name, session, args in tools:
             with self.subTest(name=name), self.assertRaises(Exception) as rejected:
                 call_tool(self.db, session, name, args)
             # SDK AnyIO wraps server errors in nested exception groups.
             self.assertIn(DENIED, repr(rejected.exception))
-        self.assertEqual(maintenance.open_tickets(self.db, author, maintenance.EQUIPMENT)["tickets"], [])
+        self.assertEqual(maintenance.open_tickets(self.db, author, maintenance.equipment())["tickets"], [])
         log = (self.root / "security.sqlite").read_bytes()
         for value in [self.password, author, reader, token, draft["description"]]:
             self.assertNotIn(value.encode(), log)
@@ -156,13 +156,13 @@ class SecurityTests(unittest.TestCase):
             stored = db.execute("SELECT content FROM files").fetchone()[0]
         self.assertTrue(stored.startswith(PREFIX))
         self.assertNotIn(raw, stored)
-        draft = dict(equipment_id=maintenance.EQUIPMENT, title="Observation privee", description="exemple fictif")
+        draft = dict(equipment_id=maintenance.equipment(), title="Observation privee", description="exemple fictif")
         grant = maintenance.approve(self.db, token, draft)
         maintenance.create(self.db, token, **draft, approval_token=grant)
         with closing(sqlite3.connect(self.db)) as db:
             title, body = db.execute("SELECT title,description FROM tickets").fetchone()
             self.assertTrue(title.startswith(PREFIX) and body.startswith(PREFIX))
-        tickets = maintenance.open_tickets(self.db, token, maintenance.EQUIPMENT)["tickets"]
+        tickets = maintenance.open_tickets(self.db, token, maintenance.equipment())["tickets"]
         self.assertEqual(tickets[0]["description"], draft["description"])
 
     def test_qdrant_filters_group_before_returning_decrypted_candidates(self):

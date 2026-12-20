@@ -40,7 +40,7 @@ class LocalModel:
         self.photo = photo
         prompts = load_domain().prompts
         self.prompts = {name: load_prompt(getattr(prompts, name))
-                        for name in ("plan", "answer", "evidence_check", "boundary")}
+                        for name in ("plan", "answer", "evidence_check", "boundary") if getattr(prompts, name)}
         self.versions = {"model": model, **{name: p.id for name, p in self.prompts.items()}}
 
     def chat(self, **kwargs):
@@ -76,7 +76,7 @@ class LocalModel:
             cited = set(state["answer"]["citations"])
             evidence = [r for r in evidence if r["id"] in cited]
             images = [r for r in images if r["id"] in cited]
-        catalog = [{k: r[k] for k in ("id", "page", "document", "type", "text") if k in r} for r in evidence]
+        catalog = [{k: r[k] for k in ("id", "page", "document", "section", "type", "text") if r.get(k) is not None} for r in evidence]
         photo_label = f"{load_domain().ui.photo_label} (observation à confirmer)"
         labels = ([photo_label] if self.photo else []) + [r["id"] for r in images]
         content = PromptTemplate.from_template(prompt.user).format(

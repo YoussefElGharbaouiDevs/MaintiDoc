@@ -1,68 +1,39 @@
-"""Interface Streamlit : assistant documentaire et service MCP du domaine actif (config/domain.yaml)."""
+"""Interface Streamlit du domaine actif : recherche sourcée, outils MCP et tickets si le domaine en définit."""
 import hashlib
-import base64
-import html
 import io
 import json
 import os
-import uuid
 import threading
-from urllib.parse import urlsplit
+import uuid
 from functools import partial
 
-import pandas as pd
 import streamlit as st
 from langgraph.types import Command
 from langsmith import tracing_context
 from PIL import Image, ImageOps
 
-from cybersecassist.knowledge.extraction import parse_pdf
-from cybersecassist.domain import load_domain
-from cybersecassist.services.maintenance.store import approve
-from cybersecassist.services.maintenance.client import call_tool
-from cybersecassist.knowledge.sources import bundled_manual, check_manual, list_manuals, read_manual, save_manual
-from cybersecassist.settings import data_dir, model_name as configured_model, ollama_host
-from cybersecassist.security.accounts import ANALYST, authorize, logout
-from cybersecassist.web.accounts_ui import account_management, login_screen
-from cybersecassist.knowledge.retrieval import SearchIndex, revision_key
 from cybersecassist.agent.graph import build_graph
 from cybersecassist.agent.model import LocalModel
+from cybersecassist.domain import load_domain
+from cybersecassist.security.accounts import ANALYST, authorize, logout
+from cybersecassist.services.maintenance.client import call_tool
+from cybersecassist.services.maintenance.store import approve
+from cybersecassist.settings import data_dir, model_name as configured_model, ollama_host
+from cybersecassist.web.accounts_ui import account_management, login_screen
+from cybersecassist.web.corpus_source import CorpusSource, label as passage_label
+from cybersecassist.web.manual_source import ManualSource
+from cybersecassist.web.media import protected_download
 
 DOMAIN = load_domain()
 SERVICE = DOMAIN.service
 DATA_DIR = data_dir()
 os.environ.setdefault("HF_HOME", str(DATA_DIR / "huggingface"))
 DATABASE = DATA_DIR / "maintenance.sqlite"
-MANUALS = DATA_DIR / "manuals.sqlite"
-cached_parse = st.cache_data(show_spinner="Extraction du PDF…")(parse_pdf)
-
-
-@st.cache_resource
-def get_index():
-    url = os.getenv("QDRANT_URL")
-    if url and urlsplit(url).hostname not in {"localhost", "127.0.0.1", "::1"} and urlsplit(url).scheme != "https":
-        raise ValueError("La connexion à un serveur Qdrant distant exige HTTPS.")
-    return SearchIndex(DATA_DIR / "qdrant", url=url)
 
 
 @st.cache_resource
 def generation_slot():
     return threading.BoundedSemaphore(1)
-
-
-def protected_image(content, label, width):
-    # Inline media stays in the authenticated Streamlit connection.
-    encoded = base64.b64encode(content).decode("ascii")
-    st.html(f'<img width="{width}" style="max-width:100%" alt="{html.escape(label, quote=True)}" '
-            f'src="data:image/png;base64,{encoded}">')
-    st.text(label)
-
-
-def protected_download(label, content, name, mime):
-    import streamlit.components.v1 as components
-    encoded = base64.b64encode(content).decode("ascii")
-    components.html(f'<a download="{html.escape(name, quote=True)}" href="data:{mime};base64,{encoded}">'
-                    f'{html.escape(label)}</a>', height=32)
 
 
 st.set_page_config(page_title=DOMAIN.page_title, page_icon="🗂️", layout="wide")
@@ -89,9 +60,8 @@ if "actor" not in st.session_state:
 st.title(page_title)
 st.caption(page_caption)
 actor = st.session_state.actor
-can_import = identity.role == ANALYST
-can_read_maintenance = identity.group == SERVICE.group
-can_ticket = can_import and can_read_maintenance
+can_read_maintenance = bool(SERVICE) and identity.group == SERVICE.group
+can_ticket = identity.role == ANALYST and can_read_maintenance
 tool = partial(call_tool, DATABASE, st.session_state.actor)
 
 with st.sidebar:
@@ -102,12 +72,11 @@ with st.sidebar:
         st.rerun()
     account_management(DATABASE, actor)
     st.header('Configuration')
-    ocr = st.checkbox('OCR local des scans et figures (Tesseract)')
     model_name = configured_model()
     st.text(f"Modèle local : {model_name}")
-    ctx = st.select_slider('Contexte (tokens)', options=[2048, 4096, 8192], value=8192)
+    # Corpus : un contexte plus court tronquerait les passages sans avertir.
+    ctx = st.select_slider('Contexte (tokens)', options=[2048, 4096, 8192], value=8192) if DOMAIN.corpus else 8192
     max_images = st.slider('Images transmises au VLM', 0, 2, 1)
-    top_pages = st.slider('Pages retenues après fusion', 1, 5, 3)
     st.caption('Embeddings calculés sur CPU pour limiter la pression mémoire sur le GPU.')
     if st.button('Tester Ollama'):
         try:
@@ -121,49 +90,17 @@ with st.sidebar:
         except Exception as ex:
             st.error(f'Ollama inaccessible : {ex}')
 
-upload = st.file_uploader('Importer un manuel PDF', type=['pdf']) if can_import else None
-archived = list_manuals(MANUALS, actor)
-saved = None
-if archived and upload is None:
-    saved = st.selectbox("Manuel à consulter", ([None] if identity.group == DOMAIN.corpus.group else []) + archived,
-                         format_func=lambda item: f"{item[0]} · {item[1][:10]}" if item else "Manuel de démonstration")
-if upload is not None:
-    if upload.size > 25 * 1024**2:
-        st.error("Le PDF dépasse 25 Mio.")
-        st.stop()
-    pdf_data, pdf_name = upload.getvalue(), upload.name
-    save_manual(MANUALS, actor, pdf_name, hashlib.sha256(pdf_data).hexdigest(), pdf_data)
-elif saved:
-    pdf_name, digest = saved
-    pdf_data = read_manual(MANUALS, actor, pdf_name, digest)
-elif identity.group == DOMAIN.corpus.group and DOMAIN.corpus.path.exists():
-    pdf_data, pdf_name = bundled_manual(MANUALS, actor)
-    st.info(f'Manuel de démonstration chargé : {pdf_name}')
+source = (ManualSource if DOMAIN.corpus else CorpusSource)(DOMAIN, actor, identity)
+
+if DOMAIN.ui.visual_placeholder:
+    col1, col2 = st.columns([3,2])
+    with col2:
+        visual_query = st.text_input('Précision visuelle facultative', placeholder=DOMAIN.ui.visual_placeholder, max_chars=500)
+        st.caption('CLIP utilise la question si ce champ est vide.')
 else:
-    st.info(f'Aucun manuel disponible pour ce groupe. Un compte {ANALYST} peut en importer un.')
-    st.stop()
-
-pdf_hash = hashlib.sha256(pdf_data).hexdigest()
-try:
-    texts, tables, images = cached_parse(pdf_data, pdf_name, ocr)
-except (RuntimeError, ValueError) as exc:
-    st.error(f"Extraction du manuel impossible : {exc}")
-    st.stop()
-check_manual(MANUALS, actor, pdf_name, pdf_hash)
-with st.expander('Inventaire des éléments extraits', expanded=False):
-    a,b,c = st.columns(3)
-    a.metric('Pages avec texte', len({x['page'] for x in texts})); b.metric('Tableaux', len(tables)); c.metric('Images intégrées', len(images))
-    st.dataframe(pd.DataFrame([{'page': x['page'], 'id': x['id'], 'type': x['type']} for x in [*texts,*tables,*images]]), hide_index=True)
-    if images:
-        img_sel = st.selectbox('Examiner une image extraite', list(range(len(images))), format_func=lambda i: f"{images[i]['id']} · page {images[i]['page']}")
-        protected_image(images[img_sel]['bytes'], images[img_sel]['id'], 650)
-
-col1, col2 = st.columns([3,2])
+    col1, visual_query = st.container(), ""
 with col1:
     question = st.text_area(DOMAIN.ui.question_label, value=DOMAIN.ui.default_question, height=95, max_chars=2000)
-with col2:
-    visual_query = st.text_input('Précision visuelle facultative', placeholder=DOMAIN.ui.visual_placeholder, max_chars=500)
-    st.caption('CLIP utilise la question si ce champ est vide.')
 
 photo_upload = st.file_uploader(DOMAIN.ui.photo_label, type=["jpg", "jpeg", "png", "webp"])
 photo = None
@@ -171,10 +108,10 @@ if photo_upload:
     try:
         if photo_upload.size > 8 * 1024**2:
             raise ValueError("La photo dépasse 8 Mio.")
-        with Image.open(photo_upload) as source:
-            if source.width * source.height > 24_000_000:
+        with Image.open(photo_upload) as opened:
+            if opened.width * opened.height > 24_000_000:
                 raise ValueError("La photo dépasse 24 mégapixels.")
-            im = ImageOps.exif_transpose(source).convert("RGB")
+            im = ImageOps.exif_transpose(opened).convert("RGB")
             im.thumbnail((1400, 1400))
             buf = io.BytesIO()
             im.save(buf, "JPEG", quality=88)
@@ -183,25 +120,26 @@ if photo_upload:
         st.error(f"Photo illisible : {exc}")
         st.stop()
 
-with st.expander(f"{SERVICE.label} · {SERVICE.target}"):
-    for name, label in SERVICE.reads.items():
-        if st.button(label, disabled=not can_read_maintenance):
-            try:
-                result = tool(name, SERVICE.arguments)
-                rows = result.get("interventions", result.get("tickets", []))
-                if rows:
-                    st.dataframe(rows, hide_index=True)
-                else:
-                    st.info("Aucun ticket ouvert.")
-            except Exception as exc:
-                st.error(f"Service MCP indisponible : {exc}")
+reads, want_ticket = [], False
+if SERVICE:
+    with st.expander(f"{SERVICE.label} · {SERVICE.target}"):
+        for name, label in SERVICE.reads.items():
+            if st.button(label, disabled=not can_read_maintenance):
+                try:
+                    result = tool(name, SERVICE.arguments)
+                    rows = result.get("interventions", result.get("tickets", []))
+                    if rows:
+                        st.dataframe(rows, hide_index=True)
+                    else:
+                        st.info("Aucun ticket ouvert.")
+                except Exception as exc:
+                    st.error(f"Service MCP indisponible : {exc}")
 
-reads = [name for name, label in SERVICE.reads.items()
-         if st.checkbox(f"{label} dans cette réponse", disabled=not can_read_maintenance)]
-want_ticket = st.checkbox(f"Préparer un ticket pour {SERVICE.target} après vérification", disabled=not can_ticket)
-version = revision_key(pdf_name, pdf_hash, ocr, identity.group)
-signature = (version, question.strip(), visual_query, hashlib.sha256(photo or b"").hexdigest(),
-             top_pages, max_images, model_name, ctx, tuple(reads), want_ticket)
+    reads = [name for name, label in SERVICE.reads.items()
+             if st.checkbox(f"{label} dans cette réponse", disabled=not can_read_maintenance)]
+    want_ticket = st.checkbox(f"Préparer un ticket pour {SERVICE.target} après vérification", disabled=not can_ticket)
+signature = (source.signature, question.strip(), visual_query, hashlib.sha256(photo or b"").hexdigest(),
+             max_images, model_name, ctx, tuple(reads), want_ticket)
 if signature != st.session_state.get("signature"):
     for key in ("preview", "run", "result", "approval_token"):
         st.session_state.pop(key, None)
@@ -209,16 +147,13 @@ if signature != st.session_state.get("signature"):
 
 
 def search(query, attempt):
-    check_manual(MANUALS, actor, pdf_name, pdf_hash, "document.search")
-    index = get_index()
-    index.ensure(version, texts, tables, images)
-    return index.search(version, query, visual_query, photo, images, top_pages, max_images, attempt)
+    return source.search(query, attempt, visual_query, photo, max_images)
 
 
-if st.button("Indexer et rechercher", disabled=not question.strip()):
+if st.button("Rechercher sans générer", disabled=not question.strip()):
     try:
         authorize(DATABASE, actor, "search.request")
-        with st.spinner("Indexation et sélection des preuves…"):
+        with st.spinner("Recherche et sélection des preuves…"):
             st.session_state.preview = search(question, 1)
     except Exception as exc:
         st.error(f"Recherche indisponible : {exc}")
@@ -228,15 +163,11 @@ if st.button("Générer la réponse sourcée", type="primary", disabled=not ques
         for key in ("run", "result", "approval_token"):
             st.session_state.pop(key, None)
         preview = st.session_state.get("preview")
-        def verify_access():
-            check_manual(MANUALS, actor, pdf_name, pdf_hash)
-
         graph = build_graph(lambda q, n: preview if preview is not None and n == 1 else search(q, n),
-                            LocalModel(model_name, ctx, photo, verify_access), tool,
+                            LocalModel(model_name, ctx, photo, source.check), tool,
                             allow_reads=can_read_maintenance, allow_ticket=can_ticket)
         config = {"configurable": {"thread_id": uuid.uuid4().hex}}
         with st.spinner("Recherche, consultation et vérification…"):
-            cover = " ".join(r["text"] for r in texts if r["page"] == 1)
             slot = generation_slot()
             if not slot.acquire(blocking=False):
                 raise ValueError("Une génération est déjà en cours. Réessayez dans un instant.")
@@ -244,7 +175,7 @@ if st.button("Générer la réponse sourcée", type="primary", disabled=not ques
                 authorize(DATABASE, actor, "generation")
                 with tracing_context(enabled=False):
                     result = graph.invoke({"question": question, "reads": reads, "want_ticket": want_ticket,
-                                           "has_photo": bool(photo), "document_context": cover}, config)
+                                           "has_photo": bool(photo), "document_context": source.context}, config)
             finally:
                 slot.release()
         st.session_state.run = (graph, config)
@@ -254,22 +185,18 @@ if st.button("Générer la réponse sourcée", type="primary", disabled=not ques
 
 result = st.session_state.get("result", {})
 selection = result.get("search", st.session_state.get("preview"))
-if selection:
-    check_manual(MANUALS, actor, pdf_name, pdf_hash)
-    with st.expander("Pages et preuves retenues", expanded=True):
-        protected_download("Ouvrir le PDF source", pdf_data, pdf_name, "application/pdf")
-        st.dataframe(selection["pages"], hide_index=True)
-        for record in selection["evidence"]:
-            st.text(f"{record['document']} · p. {record['page']} · {record['id']}")
-            if "text" in record:
-                st.code(record["text"])
-        for record in selection["images"]:
-            protected_image(record["bytes"], record.get("figure", record["id"]), 580)
+if selection and DOMAIN.corpus:
+    source.show(selection)
 if result:
     answer = result["answer"]
     st.subheader("Réponse")
     st.text(answer["answer"])
-    st.caption(" · ".join(answer["citations"]))
+    if DOMAIN.corpus:
+        st.caption(" · ".join(answer["citations"]))
+    else:
+        cited = [r for r in selection["evidence"] + selection["images"] if r["id"] in answer["citations"]]
+        for number, record in enumerate(cited, 1):
+            st.text(f"[{number}] {passage_label(record)}")
     for note in answer["uncertainties"]:
         st.text(note)
     st.text(f"Recherche(s) : {result['attempt']} · Vérification : {result['reason']}")
@@ -277,6 +204,9 @@ if result:
         st.caption("Versions : " + " · ".join(f"{k} {v}" for k, v in result["versions"].items()))
     if answer["status"] == "needs_clarification":
         st.info("Complétez la question ou la photo ci-dessus puis relancez la recherche.")
+    if not DOMAIN.corpus:
+        st.caption("Conseil produit par un modèle d’IA à partir de guides publics : à faire valider par l’équipe sécurité "
+                   "avant toute action importante.")
     for record in result.get("records", []):
         with st.expander(record["id"]):
             st.json(json.loads(record["text"]))
@@ -307,5 +237,5 @@ if result:
             st.success(f"Ticket ouvert : {ticket['ticket_id']}")
         else:
             st.info("Brouillon annulé.")
-
-
+if selection and not DOMAIN.corpus:
+    source.show(selection)

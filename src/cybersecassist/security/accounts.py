@@ -151,7 +151,7 @@ def authorize(path, token, action, group=None):
                            WHERE s.fingerprint=? AND s.expires>?""", (sid, int(time.time()))).fetchone()
         allowed = bool(row and (group is None or row["team"] == group) and (
             action in READ or (action == "document.import" and row["role"] == ANALYST)
-            or (row["team"] == service.group and (action in service.reads or
+            or (service and row["team"] == service.group and (action in service.reads or
                 (action in {"ticket.approve", service.create} and row["role"] == ANALYST)))))
         quotas = {"generation": 20, "search.request": 60}
         if action in quotas and allowed:

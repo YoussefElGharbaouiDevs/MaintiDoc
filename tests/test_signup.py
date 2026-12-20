@@ -7,11 +7,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 from cybersecassist.security import signup
-from tests.fixtures import APP_FILE
+from tests.fixtures import APP_FILE, SanCase
 from cybersecassist.security.accounts import authorize, login_user, logout, set_account
 
 
-class SignupTests(unittest.TestCase):
+class SignupTests(SanCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

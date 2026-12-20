@@ -4,10 +4,10 @@ from langgraph.types import Command
 
 from cybersecassist.agent.graph import table_definition
 from cybersecassist.agent.schemas import Verdict
-from tests.fixtures import FixtureModels, fixture_graph
+from tests.fixtures import FixtureModels, SanCase, fixture_graph
 
 
-class WorkflowTests(unittest.TestCase):
+class WorkflowTests(SanCase):
     def test_definition_fallback_requires_one_exact_row(self):
         row = {"type": "tableau", "text": "Code: AB-13 | État: arrêté", "id": "row"}
         question = "Que signifie le code AB-13 sur le SAN-LAB 2000 ?"

@@ -9,7 +9,6 @@ from cybersecassist.domain import load_domain
 from cybersecassist.security.accounts import authorize, fingerprint, registry, record
 from cybersecassist.security.vault import seal, unseal
 
-EQUIPMENT = load_domain().service.target
 # SAN-MAN-001, page 7. Le manuel ne précise pas le statut de ces incidents.
 HISTORY = [
     ("INC-104", "2026-09-18", "Fabric A", "Perte temporaire de chemin HBA1 ; surveillance"),
@@ -19,9 +18,13 @@ HISTORY = [
 ]
 
 
+def equipment():
+    return load_domain().service.target
+
+
 def check_access(path, actor, equipment_id, action):
     user = authorize(path, actor, action, group=load_domain().service.group)
-    if equipment_id != EQUIPMENT:
+    if equipment_id != equipment():
         with registry(path) as db:
             record(db, user.uid, "equipment.access", False)
         raise PermissionError("Équipement hors du périmètre de la session de démonstration.")

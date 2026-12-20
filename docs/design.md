@@ -497,15 +497,17 @@ Phase 1 (domain-neutral code) and the repository reorganization are done. The pa
 
 | Module (in `src/cybersecassist/`) | Next change |
 |---|---|
-| `settings.py`, `domain.py`, `prompts.py` | Add `config/domains/cybersec.yaml` (Phase 2) |
+| `settings.py`, `domain.py`, `prompts.py` | Done: `config/domains/cybersec.yaml` is the default. A domain may omit its PDF manual (the ingested corpus is searched) and its MCP service (no tools, no tickets, no plan call) |
 | `knowledge/extraction.py` | Same for PDFs; add HTML and STIX loaders |
 | `knowledge/retrieval.py` | Add BGE-M3 sparse vectors and source metadata; same revision isolation |
 | `knowledge/sources.py` | Catalogue + licence manifest (`corpus/manifest.yaml`, §10.3) |
 | `agent/schemas.py`, `agent/model.py`, `agent/graph.py` | New nodes `analyze_input` and intent planning; same verify / retry / clarification / approval pattern |
 | `services/maintenance/` (`store.py`, `server.py`, `client.py`) | Replaced by `services/incidents/` (tools in §7) in Phase 3 |
 | `security/accounts.py`, `security/signup.py`, `security/vault.py` | Roles are already `employee`/`analyst`; admin stays a flag |
-| `web/app.py`, `web/accounts_ui.py` | Web UI (chat, analysis, queue, approvals, Connect Gmail) |
+| `web/app.py`, `web/corpus_source.py`, `web/manual_source.py`, `web/accounts_ui.py` | Web UI (chat, analysis, queue, approvals, Connect Gmail) |
 | New | `api/` (FastAPI), `channels/whatsapp.py`, `mailbox/gmail.py`, `ti/`, `emailscan.py`, `evaluation/`, `finetune/` |
+
+**State on 2026-12-19:** the web app answers from the corpus. Manual check on four questions (not an evaluation): the ransomware question gets a sourced answer; an offensive request and an off-topic question are declined; *"I clicked a link in a phishing email"* is **not answered**: its candidates are mostly ATT&CK descriptions, CISA's "Incident response" passage is ranked beyond the first 22, and the verification rejects the unsupported answer. To fix with intent planning (`incident_report` → search the procedures first, §5.1) and an employee-level guide (§10.2). On the CPU laptop a request takes about 2 minutes, and one that needs a second attempt can exceed the 360 s budget.
 
 Each step keeps the test suite passing; tests are rewritten for the new domain as each module changes.
 

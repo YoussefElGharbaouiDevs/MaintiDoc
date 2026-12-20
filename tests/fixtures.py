@@ -1,7 +1,9 @@
 """Modèles déterministes et comptes de test partagés par les suites."""
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
@@ -9,7 +11,9 @@ from cybersecassist.agent.graph import build_graph
 from cybersecassist.agent.schemas import Plan, Verdict
 from cybersecassist.security.accounts import login_user, set_account
 from cybersecassist.services.maintenance import store as service
+from cybersecassist.settings import CONFIG_DIR
 
+SAN_DOMAIN = CONFIG_DIR / "domains" / "san_demo.yaml"
 APP_FILE = "../src/cybersecassist/web/app.py"
 
 
@@ -42,7 +46,15 @@ def fixture_graph(model, tool):
     return build_graph(search, model, tool)
 
 
-class AnalystCase(unittest.TestCase):
+class SanCase(unittest.TestCase):
+    """Active la démonstration SAN, dont ces tests utilisent le manuel et le service."""
+
+    def run(self, result=None):
+        with patch.dict(os.environ, {"CYBERSEC_DOMAIN": str(SAN_DOMAIN)}):
+            return super().run(result)
+
+
+class AnalystCase(SanCase):
     """Base temporaire avec un compte analyst du groupe de service."""
 
     def setUp(self):
@@ -52,4 +64,4 @@ class AnalystCase(unittest.TestCase):
         self.db = self.root / "maintenance.sqlite"
         set_account(self.db, "analyst", "mot-de-test-fictif", "analyst", "san")
         self.session = login_user(self.db, "analyst", "mot-de-test-fictif")
-        self.draft = {"equipment_id": service.EQUIPMENT, "title": "AL-01", "description": "Chemin FC dégradé"}
+        self.draft = {"equipment_id": service.equipment(), "title": "AL-01", "description": "Chemin FC dégradé"}

@@ -3,7 +3,7 @@ import re
 from functools import lru_cache
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from cybersecassist.settings import PROJECT_ROOT, domain_file
 GROUP = r"[a-z0-9][a-z0-9_.-]{0,63}"
@@ -46,13 +46,13 @@ class Service(Strict):
 class Ui(Strict):
     question_label: str
     default_question: str
-    visual_placeholder: str
+    visual_placeholder: str = ""
     photo_label: str
     clarification: str
 
 
 class Prompts(Strict):
-    plan: str = Field(pattern=f"^{PROMPT_ID}$")
+    plan: str | None = Field(default=None, pattern=f"^{PROMPT_ID}$")
     answer: str = Field(pattern=f"^{PROMPT_ID}$")
     evidence_check: str = Field(pattern=f"^{PROMPT_ID}$")
     boundary: str = Field(pattern=f"^{PROMPT_ID}$")
@@ -64,10 +64,16 @@ class Domain(Strict):
     title: str
     caption: str
     default_group: str = Field(pattern=f"^{GROUP}$")
-    corpus: Corpus
-    service: Service
+    corpus: Corpus | None = None  # Manuel PDF ; absent : corpus ingéré et indexé.
+    service: Service | None = None  # Outils MCP et tickets ; absent : réponses documentaires seulement.
     ui: Ui
     prompts: Prompts
+
+    @model_validator(mode="after")
+    def plan_for_tools(self):
+        if self.service and not self.prompts.plan:
+            raise ValueError("Un domaine avec service exige un prompt « plan ».")
+        return self
 
 
 @lru_cache

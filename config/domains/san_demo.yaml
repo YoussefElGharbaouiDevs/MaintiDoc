@@ -1,7 +1,5 @@
-# Active domain: corpus, MCP service, interface wording and prompt versions.
-# Phase 1 keeps the SAN demonstration as the active domain. Phases 2-3 replace the
-# corpus and the tools with the CyberSecAssist ones (docs/design.md).
-# Another file can be selected with the CYBERSEC_DOMAIN environment variable.
+# Démonstration SAN d’origine (manuel PDF, service de maintenance fictif).
+# À activer avec CYBERSEC_DOMAIN=config/domains/san_demo.yaml ; le domaine par défaut est cybersec.yaml.
 name: MaintiDoc
 page_title: "MaintiDoc | SAN"
 title: "MaintiDoc · Assistant documentaire SAN"

@@ -49,6 +49,8 @@ def build_graph(search, model, tool, *, allow_reads=True, allow_ticket=True):
     service = load_domain().service
 
     def plan(state):
+        if not service:  # Ni outil ni ticket dans ce domaine : pas d’appel au modèle.
+            return {"reads": [], "want_ticket": False, "versions": getattr(model, "versions", {})}
         try:
             decision = model.plan(state["question"])
         except ValidationError:
@@ -109,7 +111,7 @@ def build_graph(search, model, tool, *, allow_reads=True, allow_ticket=True):
     def draft(state):
         answer = state["answer"]
         refs = [f"{r.get('document', 'MCP')} · {r['id']}" +
-                (f" · p. {r['page']}" if 'page' in r else "")
+                (f" · p. {r['page']}" if r.get('page') else "")
                 for r in sources(state) if r["id"] in answer["citations"]]
         return {"draft": {**service.arguments, "title": state["question"][:120],
                           "description": answer["answer"] + "\nSources : " + ", ".join(refs)}}

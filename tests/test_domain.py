@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import yaml
@@ -12,21 +13,21 @@ from pydantic import ValidationError
 
 from cybersecassist.domain import load_domain, read_domain
 from cybersecassist.prompts import load_prompt
-from cybersecassist.settings import DEFAULT_DOMAIN_FILE as DOMAIN_FILE, PROMPT_DIR, data_dir, env
+from cybersecassist.settings import CONFIG_DIR, DEFAULT_DOMAIN_FILE, PROMPT_DIR, data_dir, env
 from cybersecassist.security.accounts import ANALYST, EMPLOYEE, authorize, login_user, set_account
 from cybersecassist.agent.graph import build_graph
-from cybersecassist.agent.schemas import Plan
-from tests.fixtures import FixtureModels
+from cybersecassist.agent.schemas import Plan, Verdict
+from tests.fixtures import APP_FILE, SAN_DOMAIN, FixtureModels, SanCase
 
 
-class DomainTests(unittest.TestCase):
+class DomainTests(SanCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
 
     def write_domain(self, **changes):
-        data = yaml.safe_load(DOMAIN_FILE.read_text(encoding="utf-8"))
+        data = yaml.safe_load(SAN_DOMAIN.read_text(encoding="utf-8"))
         for key, value in changes.items():
             section, _, field = key.partition("__")
             if field:
@@ -37,7 +38,7 @@ class DomainTests(unittest.TestCase):
         location.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
         return location
 
-    def test_active_domain_is_complete(self):
+    def test_san_domain_is_complete(self):
         domain = load_domain()
         self.assertTrue(domain.corpus.path.is_file())
         self.assertEqual(domain.service.arguments, {domain.service.target_field: domain.service.target})
@@ -45,14 +46,14 @@ class DomainTests(unittest.TestCase):
 
     def test_invalid_domain_files_are_rejected(self):
         for changes in [{"unknown": 1}, {"service__group": "Pas Valide"}, {"prompts__answer": "../secret"},
-                        {"service__reads": {"a": "1", "b": "2", "c": "3"}}]:
+                        {"service__reads": {"a": "1", "b": "2", "c": "3"}}, {"prompts__plan": None}]:
             with self.subTest(changes=changes), self.assertRaises(ValidationError):
                 read_domain(self.write_domain(**changes))
 
     def test_every_prompt_file_is_versioned_and_renders(self):
-        domain = load_domain()
-        for name in ("plan", "answer", "evidence_check", "boundary"):
-            self.assertEqual(load_prompt(getattr(domain.prompts, name)).id, getattr(domain.prompts, name))
+        for location in (CONFIG_DIR / "domains").glob("*.yaml"):
+            for prompt_id in filter(None, read_domain(location).prompts.model_dump().values()):
+                self.assertEqual(load_prompt(prompt_id).id, prompt_id)
         for location in PROMPT_DIR.glob("*.yaml"):
             prompt = load_prompt(location.stem)
             if prompt.user:
@@ -106,6 +107,90 @@ class DomainTests(unittest.TestCase):
             with patch.dict(os.environ, {"CYBERSEC_DATA_DIR": str(self.root)}):
                 self.assertEqual(data_dir(), self.root.resolve())
         self.assertEqual(env("ABSENT_FOR_TEST", "défaut"), "défaut")
+
+
+class CybersecDomainTests(unittest.TestCase):
+    """Domaine par défaut : corpus indexé, ni outil ni ticket."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        environment = patch.dict(os.environ, {"CYBERSEC_DATA_DIR": str(self.root),
+                                              "CYBERSEC_DOMAIN": str(DEFAULT_DOMAIN_FILE)})
+        environment.start()
+        self.addCleanup(environment.stop)
+
+    def test_graph_answers_without_plan_tool_or_ticket(self):
+        class NoPlan(FixtureModels):
+            def plan(self, question):
+                raise AssertionError("Aucun outil : le modèle ne doit pas planifier.")
+
+        def search(question, attempt):
+            return {"images": [], "evidence": [{"id": "table", "page": None, "text": "Isoler les systèmes."}]}
+        state = build_graph(search, NoPlan(), None).invoke(
+            {"question": "Ouvre un ticket", "want_ticket": True, "reads": ["get_open_tickets"]},
+            {"configurable": {"thread_id": "cyber"}})
+        self.assertTrue(state["supported"])
+        self.assertEqual(state["records"], [])
+        self.assertNotIn("draft", state)
+
+    def test_san_tools_are_denied(self):
+        db = self.root / "maintenance.sqlite"
+        set_account(db, "a", "mot-de-test-fictif", ANALYST, "san")
+        token = login_user(db, "a", "mot-de-test-fictif")
+        authorize(db, token, "document.search")
+        for action in ("get_open_tickets", "create_ticket", "ticket.approve"):
+            with self.subTest(action=action), self.assertRaises(PermissionError):
+                authorize(db, token, action)
+
+    def test_application_searches_the_corpus_with_the_user_group(self):
+        from streamlit.testing.v1 import AppTest
+        set_account(self.root / "maintenance.sqlite", "employe", "mot-de-test-fictif", EMPLOYEE, "finance")
+        record = {"id": "cisa/p1", "source_id": "cisa", "title": "Guide CISA", "section": "Réponse", "page": 3,
+                  "type": "texte", "text": "Isoler les systèmes touchés.", "attribution": "CISA",
+                  "source_url": "https://example.org/guide.pdf", "document": "Guide CISA"}
+        calls = []
+
+        class Index:
+            def __init__(self, indexed=True):
+                self.db = SimpleNamespace(collection_exists=lambda name: indexed)
+
+            def search(self, question, groups, **options):
+                calls.append((groups, options["limit"]))
+                return {"evidence": [record], "images": [], "sections": []}
+
+        class Model(FixtureModels):
+            versions = {"model": "fixture"}
+
+            def __init__(self, *args):
+                pass
+
+            def answer(self, state):
+                return {"status": "answered", "answer": "Isolez les systèmes.", "citations": ["cisa/p1"], "uncertainties": []}
+
+            def verify(self, state):
+                return Verdict(supported=True, supporting_citations=["cisa/p1"], reason="Soutenu.")
+
+        def click(app, label):
+            next(b for b in app.button if b.label == label).click().run()
+            self.assertFalse(app.exception)
+        with patch("cybersecassist.agent.model.LocalModel", Model):
+            app = AppTest.from_file(APP_FILE, default_timeout=60).run()
+            app.text_input[0].set_value("employe")
+            app.text_input[1].set_value("mot-de-test-fictif")
+            click(app, "Se connecter")
+            self.assertFalse(any(c.label.startswith("Préparer") for c in app.checkbox))
+            with patch("cybersecassist.web.corpus_source.get_index", lambda: Index(indexed=False)):
+                click(app, "Rechercher sans générer")
+            self.assertIn("pas encore indexé", app.error[0].value)
+            with patch("cybersecassist.web.corpus_source.get_index", Index):
+                click(app, "Générer la réponse sourcée")
+            shown = [t.value for t in app.text]
+            self.assertIn("Isolez les systèmes.", shown)
+            self.assertIn("[1] Guide CISA › Réponse · p. 3", shown)
+        self.assertEqual(calls, [(["finance"], 5)])
+
 
 if __name__ == "__main__":
     unittest.main()

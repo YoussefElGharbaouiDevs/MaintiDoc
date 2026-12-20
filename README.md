@@ -1,6 +1,6 @@
 # CyberSecAssist · prototype issu de MaintiDoc
 
-CyberSecAssist est un assistant RAG multimodal et agentique pour la réponse aux incidents de cybersécurité ; la conception figure dans [docs/design.md](docs/design.md). Le code reprend le prototype MaintiDoc. Tant que les phases 2 et 3 n’ont pas remplacé le corpus et les outils, le domaine actif reste la démonstration SAN : l’application Streamlit accepte une question en français, un manuel PDF et une photo facultative, affiche les preuves consultées et interroge le service de maintenance fictif du SAN-LAB-2000.
+CyberSecAssist est un assistant RAG multimodal et agentique pour la réponse aux incidents de cybersécurité ; la conception figure dans [docs/design.md](docs/design.md). Le code reprend le prototype MaintiDoc. L’application Streamlit répond à une question en français ou en anglais, avec une capture d’écran facultative, à partir des guides NIST, CISA, OWASP et de MITRE ATT&CK, et affiche les passages cités. L’historique des incidents et les tickets ne sont pas encore disponibles (phase 3). L’ancienne démonstration SAN (manuel PDF et service de maintenance fictif) reste utilisable en définissant `$env:CYBERSEC_DOMAIN='config/domains/san_demo.yaml'` avant de lancer l’application.
 
 ## Organisation du dépôt
 
@@ -12,9 +12,9 @@ CyberSecAssist est un assistant RAG multimodal et agentique pour la réponse aux
 | `src/cybersecassist/knowledge/` | Extraction PDF (`extraction.py`), index Qdrant (`retrieval.py`), archive et droits des documents (`sources.py`). |
 | `src/cybersecassist/agent/` | Sorties structurées (`schemas.py`), appels au modèle (`model.py`), graphe LangGraph (`graph.py`). |
 | `src/cybersecassist/services/maintenance/` | Service MCP de démonstration SAN : registre (`store.py`), serveur (`server.py`), client (`client.py`). |
-| `src/cybersecassist/web/` | Interface Streamlit (`app.py`) et gestion des comptes (`accounts_ui.py`). |
-| `config/domains/` | Domaines : corpus fourni, service MCP, groupe, libellés et versions des prompts. `san_demo.yaml` est actif par défaut ; `CYBERSEC_DOMAIN` permet d’en choisir un autre. |
-| `prompts/` | Prompts versionnés (`plan_v1`, `answer_v1`, `evidence_check_v1`, `boundary_v1`). Chaque réponse affiche les versions utilisées. |
+| `src/cybersecassist/web/` | Interface Streamlit (`app.py`), recherche dans le corpus (`corpus_source.py`) ou dans un manuel PDF (`manual_source.py`), gestion des comptes (`accounts_ui.py`). |
+| `config/domains/` | Domaines : groupe, libellés, versions des prompts et, facultatifs, manuel PDF et service MCP. `cybersec.yaml` est actif par défaut ; `CYBERSEC_DOMAIN` permet d’en choisir un autre (`san_demo.yaml`). |
+| `prompts/` | Prompts versionnés (`answer_cybersec_v1`, `evidence_check_v1`, `boundary_v1` ; `plan_v1` et `answer_v1` pour la démonstration SAN). Chaque réponse affiche les versions utilisées. |
 | `corpus/` | `manifest.yaml` : sources du corpus CyberSecAssist (URL, version, licence, SHA-256), et documents fournis avec le dépôt (`san_demo/` : manuel SAN pédagogique). |
 | `notebooks/` | Notebook de référence du professeur. |
 | `tests/` | Tests par domaine : recherche, workflow, service MCP, sécurité, inscription, configuration. `fixtures.py` contient les modèles déterministes. |
@@ -32,11 +32,11 @@ uv pip install --python .venv/Scripts/python.exe -e .
 .\.venv\Scripts\python.exe -m streamlit run src/cybersecassist/web/app.py
 ```
 
-Dans le navigateur, choisir **Créer un compte**, saisir un identifiant et confirmer le mot de passe. Sur une installation locale vide, ce premier compte devient `analyst` du groupe `san` et gère les inscriptions. Les utilisateurs suivants soumettent une demande. Dans la barre latérale, l’administrateur ouvre **Inscriptions en attente**, attribue le rôle et le groupe, puis approuve la demande. L’utilisateur peut alors se connecter.
+Dans le navigateur, choisir **Créer un compte**, saisir un identifiant et confirmer le mot de passe. Sur une installation locale vide, ce premier compte devient `analyst` du groupe `soc` et gère les inscriptions. Les utilisateurs suivants soumettent une demande. Dans la barre latérale, l’administrateur ouvre **Inscriptions en attente**, attribue le rôle et le groupe, puis approuve la demande. L’utilisateur peut alors se connecter.
 
 Si des comptes existaient déjà avant cette mise à jour, l’opérateur utilise une seule fois le sélecteur de fichier intégré pour établir qui gère les inscriptions. Pour conserver son compte actuel, il se connecte et ouvre **Activer la gestion des comptes**. Pour créer un nouveau compte administrateur, il ouvre **Créer un compte → Configurer le premier administrateur**. Il sélectionne le fichier local `data/activation-cybersecassist.txt` à l’emplacement affiché. Le fichier est supprimé après activation.
 
-La consultation directe de l’historique et des tickets fonctionne après connexion au groupe SAN. La première indexation télécharge les modèles de recherche publics dans `data/huggingface` (plusieurs Go). Les prochaines recherches réutilisent les poids et les vecteurs locaux.
+Avant la première question, télécharger, découper et indexer le corpus (section suivante). La première indexation télécharge les modèles de recherche publics dans `data/huggingface` (plusieurs Go). Les prochaines recherches réutilisent les poids et les vecteurs locaux.
 
 Après téléchargement de tous les poids, définir `$env:HF_HUB_OFFLINE='1'` dans PowerShell avant de lancer Streamlit pour travailler hors connexion.
 
@@ -68,7 +68,7 @@ Pour indexer ces fragments dans Qdrant (`data/corpus_qdrant/`, ou le serveur `QD
 .\.venv\Scripts\python.exe -m cybersecassist.knowledge.hybrid search "How do I contain a ransomware infection?"
 ```
 
-La recherche est hybride : BGE-M3 produit en une passe un vecteur dense et un vecteur sparse (poids lexicaux appris, `sparse_linear.pt` de la révision `5617a9f` du modèle), fusionnés par RRF dans Qdrant. Un identifiant ATT&CK cité (`T1566.001`, `M1017`) ramène directement sa fiche. Les guides et ATT&CK (trois quarts du corpus) fournissent des candidats séparément, pour qu’ATT&CK n’évince pas les procédures. L’ordre final est celui du cross-encoder affiné (`data/models/reranker-rr1-20261219T165929Z`), ou du modèle d’origine si ce dossier est absent ; `CYBERSEC_RERANKER` permet d’en choisir un autre ; au plus deux fragments par section et quatre par source sont gardés. La première indexation complète prend environ 80 minutes sur CPU. Les figures (CLIP) n’accompagnent une réponse que si leur section figure parmi les preuves. Un filtre limite les résultats aux groupes autorisés ; le corpus public porte le groupe `all`. `sync` ne réindexe qu’une source dont l’ingestion a changé et retire les anciennes révisions.
+La recherche est hybride : BGE-M3 produit en une passe un vecteur dense et un vecteur sparse (poids lexicaux appris, `sparse_linear.pt` de la révision `5617a9f` du modèle), fusionnés par RRF dans Qdrant. Un identifiant ATT&CK cité (`T1566.001`, `M1017`) ramène directement sa fiche. Les guides et ATT&CK (trois quarts du corpus) fournissent des candidats séparément, pour qu’ATT&CK n’évince pas les procédures. L’ordre final est celui du cross-encoder affiné (`data/models/reranker-rr1-20261219T165929Z`), ou du modèle d’origine si ce dossier est absent ; `CYBERSEC_RERANKER` permet d’en choisir un autre ; au plus deux fragments par section et quatre par source sont gardés. La première indexation complète prend environ 80 minutes sur CPU. Les figures (CLIP) n’accompagnent une réponse que si leur section figure parmi les preuves. Un filtre limite les résultats aux groupes autorisés ; le corpus public porte le groupe `all`. `sync` ne réindexe qu’une source dont l’ingestion a changé et retire les anciennes révisions. Avec l’index local, un seul programme à la fois peut l’ouvrir : arrêter l’application avant `sync` ou `search`.
 
 ### Données d’affinage du reranker
 
