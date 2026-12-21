@@ -7,7 +7,7 @@ from langchain_core.prompts import PromptTemplate
 from ollama import Client
 from PIL import Image
 
-from cybersecassist.agent.schemas import Answer, Plan, Verdict
+from cybersecassist.agent.schemas import Answer, Intent, Plan, Verdict
 from cybersecassist.domain import load_domain
 from cybersecassist.prompts import load_prompt
 from cybersecassist.settings import ollama_host
@@ -40,7 +40,7 @@ class LocalModel:
         self.photo = photo
         prompts = load_domain().prompts
         self.prompts = {name: load_prompt(getattr(prompts, name))
-                        for name in ("plan", "answer", "evidence_check", "boundary") if getattr(prompts, name)}
+                        for name in ("intent", "plan", "answer", "evidence_check", "boundary") if getattr(prompts, name)}
         self.versions = {"model": model, **{name: p.id for name, p in self.prompts.items()}}
 
     def chat(self, **kwargs):
@@ -59,6 +59,13 @@ class LocalModel:
         if self.model not in _THINKING:
             _THINKING[self.model] = "thinking" in (client.show(self.model).capabilities or [])
         return _THINKING[self.model]
+
+    def intent(self, question):
+        result = self.chat(model=self.model, format=Intent.model_json_schema(), messages=[
+            {"role": "system", "content": self.prompts["intent"].system},
+            {"role": "user", "content": question}
+        ], options={"temperature": 0, "num_ctx": self.context, "num_predict": 30})
+        return Intent.model_validate_json(result.message.content)
 
     def plan(self, question):
         schema = Plan.model_json_schema()

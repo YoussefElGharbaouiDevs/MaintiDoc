@@ -17,6 +17,10 @@ class Verdict(BaseModel):
     reason: str = Field(max_length=600)
 
 
+class Intent(BaseModel):
+    incident: bool
+
+
 class Plan(BaseModel):
     # Les noms autorisés viennent du domaine actif ; le graphe écarte tout autre nom.
     reads: list[str] = Field(max_length=2)
@@ -28,6 +32,7 @@ class State(TypedDict, total=False):
     has_photo: bool
     document_context: str
     versions: dict
+    incident: bool
     reads: list[str]
     want_ticket: bool
     attempt: int

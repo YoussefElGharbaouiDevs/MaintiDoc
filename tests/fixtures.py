@@ -8,7 +8,7 @@ from unittest.mock import patch
 import numpy as np
 
 from cybersecassist.agent.graph import build_graph
-from cybersecassist.agent.schemas import Plan, Verdict
+from cybersecassist.agent.schemas import Intent, Plan, Verdict
 from cybersecassist.security.accounts import login_user, set_account
 from cybersecassist.services.maintenance import store as service
 from cybersecassist.settings import CONFIG_DIR
@@ -27,6 +27,9 @@ class FixtureEncoder:
 
 class FixtureModels:
     text = visual = visual_text = reranker = FixtureEncoder()
+
+    def intent(self, question):
+        return Intent(incident=False)
 
     def plan(self, question):
         return Plan(reads=["get_equipment_history"], want_ticket=True)

@@ -28,6 +28,9 @@ PUBLIC_GROUP = "all"
 ATTACK_TYPES = ["technique", "mitigation", "detection"]
 ATTACK_ID = re.compile(r"\b(?:T\d{4}(?:\.\d{3})?|M1\d{3})\b", re.IGNORECASE)
 BATCH = 16
+# Un récit (« j’ai cliqué sur… ») est mal classé par le reranker, entraîné sur des questions générales : ce préfixe
+# le rapproche du vocabulaire des procédures, en anglais comme les guides (mesures : conception §6).
+INCIDENT_PREFIX = "Incident response steps: isolate the affected system, contain, reset credentials, report. "
 
 
 def embed_text(chunk):
@@ -157,7 +160,7 @@ class CorpusIndex:
             query=models.FusionQuery(fusion=models.Fusion.RRF), query_filter=where, limit=limit,
             with_payload=True).points
 
-    def candidates(self, question, groups, sources=None, limit=30):
+    def candidates(self, question, groups, sources=None, limit=30, guides_only=False):
         """Candidats fusionnés (dense + sparse par RRF), précédés des fiches ATT&CK citées par identifiant.
 
         ATT&CK représente les trois quarts du corpus : les guides (procédures) et ATT&CK (techniques)
@@ -167,8 +170,9 @@ class CorpusIndex:
             return []
         where = self._filter(groups, sources)
         dense, sparse = self.models.hybrid([question])[0]
-        fused = (self._fused(dense, sparse, self._filter(groups, sources, exclude_types=ATTACK_TYPES), limit)
-                 + self._fused(dense, sparse, self._filter(groups, sources, types=ATTACK_TYPES), limit // 2))
+        fused = self._fused(dense, sparse, self._filter(groups, sources, exclude_types=ATTACK_TYPES), limit)
+        if not guides_only:
+            fused = fused + self._fused(dense, sparse, self._filter(groups, sources, types=ATTACK_TYPES), limit // 2)
         exact = []
         identifiers = sorted({i.upper() for i in ATTACK_ID.findall(question)})
         if identifiers:
@@ -182,16 +186,18 @@ class CorpusIndex:
         return merged
 
     def search(self, question, groups, sources=None, limit=7, attempt=1, visual_query="", photo=None,
-               image_limit=2, per_section=2, per_source=4):
+               image_limit=2, per_section=2, per_source=4, incident=False):
+        """incident : événement en cours, donc procédures des guides seulement (plus les fiches ATT&CK citées)."""
+        query = INCIDENT_PREFIX + question if incident else question
         with self.lock:
-            records = self.candidates(question, groups, sources, limit=30 * attempt)
+            records = self.candidates(query, groups, sources, limit=30 * attempt, guides_only=incident)
             cited = {i.upper() for i in ATTACK_ID.findall(question)}
             exact = sorted((r for r in records if (r.get("attack_id") or "").upper() in cited),
                            key=lambda r: (r["attack_id"], ATTACK_TYPES.index(r["type"]), r["id"]))
             others = [r for r in records if r not in exact]
             # Les fiches d’un identifiant cité restent en tête ; le reranker classe seul le reste : l’ordre des
             # candidats met toujours les guides avant ATT&CK, donc le fusionner pénalisait ATT&CK (conception §12).
-            scores = self.models.reranker.predict([(question, embed_text(r)[:2000]) for r in others]) if others else []
+            scores = self.models.reranker.predict([(query, embed_text(r)[:2000]) for r in others]) if others else []
             ranked = exact + [r for _, r in sorted(zip(scores, others), key=lambda pair: -float(pair[0]))]
             evidence, per, by_source = [], Counter(), Counter()
             for record in ranked:  # Diversité : plafonds par section et par source.

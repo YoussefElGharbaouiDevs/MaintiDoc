@@ -131,6 +131,16 @@ class HybridIndexTests(unittest.TestCase):
         self.assertEqual([f["id"] for f in result["images"]], ["cisa/fig"])
         self.assertTrue(result["images"][0]["bytes"].startswith(b"\x89PNG"))
 
+    def test_incident_search_keeps_to_procedures_and_cited_techniques(self):
+        self.write_source("cisa", [chunk("cisa", "steps", "Isolate the workstation and report phishing.")])
+        self.write_source("attack", [chunk("attack", name, "Phishing attachment sent by mail.", section=name,
+                                           kind="technique", attack_id=name) for name in ("T1566", "T1598")])
+        self.index.sync()
+        found = lambda question, **options: [r["id"] for r in self.index.search(question, ["all"], **options)["evidence"]]
+        self.assertEqual(found("phishing attachment mail")[0].split("/")[0], "attack")
+        self.assertEqual(found("phishing attachment mail", incident=True), ["cisa/steps"])
+        self.assertEqual(found("phishing T1566", incident=True), ["attack/T1566", "cisa/steps"])
+
     def test_reranker_can_put_attack_before_the_guides(self):
         guides = [chunk(f"g{n}", "c", "Report phishing.", section="Report") for n in range(8)]
         for guide in guides:

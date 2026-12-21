@@ -146,8 +146,8 @@ if signature != st.session_state.get("signature"):
     st.session_state.signature = signature
 
 
-def search(query, attempt):
-    return source.search(query, attempt, visual_query, photo, max_images)
+def search(query, attempt, **options):
+    return source.search(query, attempt, visual_query, photo, max_images, **options)
 
 
 if st.button("Rechercher sans générer", disabled=not question.strip()):
@@ -163,8 +163,13 @@ if st.button("Générer la réponse sourcée", type="primary", disabled=not ques
         for key in ("run", "result", "approval_token"):
             st.session_state.pop(key, None)
         preview = st.session_state.get("preview")
-        graph = build_graph(lambda q, n: preview if preview is not None and n == 1 else search(q, n),
-                            LocalModel(model_name, ctx, photo, source.check), tool,
+
+        def graph_search(query, attempt, **options):
+            # L’aperçu ne sait pas reconnaître un incident : il ne sert que pour une question générale.
+            reuse = preview is not None and attempt == 1 and not options
+            return preview if reuse else search(query, attempt, **options)
+
+        graph = build_graph(graph_search, LocalModel(model_name, ctx, photo, source.check), tool,
                             allow_reads=can_read_maintenance, allow_ticket=can_ticket)
         config = {"configurable": {"thread_id": uuid.uuid4().hex}}
         with st.spinner("Recherche, consultation et vérification…"):
@@ -190,6 +195,8 @@ if selection and DOMAIN.corpus:
 if result:
     answer = result["answer"]
     st.subheader("Réponse")
+    if result.get("incident"):
+        st.info("Incident reconnu : la réponse s’appuie d’abord sur les procédures. Prévenez aussi l’équipe sécurité.")
     st.text(answer["answer"])
     if DOMAIN.corpus:
         st.caption(" · ".join(answer["citations"]))

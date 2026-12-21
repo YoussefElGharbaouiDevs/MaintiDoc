@@ -16,7 +16,7 @@ from cybersecassist.prompts import load_prompt
 from cybersecassist.settings import CONFIG_DIR, DEFAULT_DOMAIN_FILE, PROMPT_DIR, data_dir, env
 from cybersecassist.security.accounts import ANALYST, EMPLOYEE, authorize, login_user, set_account
 from cybersecassist.agent.graph import build_graph
-from cybersecassist.agent.schemas import Plan, Verdict
+from cybersecassist.agent.schemas import Intent, Plan, Verdict
 from tests.fixtures import APP_FILE, SAN_DOMAIN, FixtureModels, SanCase
 
 
@@ -135,6 +135,19 @@ class CybersecDomainTests(unittest.TestCase):
         self.assertEqual(state["records"], [])
         self.assertNotIn("draft", state)
 
+    def test_invalid_intent_falls_back_to_a_general_search(self):
+        class Broken(FixtureModels):
+            def intent(self, question):
+                return Intent.model_validate_json('{"incident"')
+        calls = []
+
+        def search(question, attempt, **options):
+            calls.append(options)
+            return {"images": [], "evidence": [{"id": "table", "text": "Isoler les systèmes."}]}
+        state = build_graph(search, Broken(), None).invoke({"question": "?"}, {"configurable": {"thread_id": "i"}})
+        self.assertFalse(state["incident"])
+        self.assertEqual(calls, [{}])
+
     def test_san_tools_are_denied(self):
         db = self.root / "maintenance.sqlite"
         set_account(db, "a", "mot-de-test-fictif", ANALYST, "san")
@@ -157,7 +170,7 @@ class CybersecDomainTests(unittest.TestCase):
                 self.db = SimpleNamespace(collection_exists=lambda name: indexed)
 
             def search(self, question, groups, **options):
-                calls.append((groups, options["limit"]))
+                calls.append((groups, options["limit"], options["incident"]))
                 return {"evidence": [record], "images": [], "sections": []}
 
         class Model(FixtureModels):
@@ -168,6 +181,9 @@ class CybersecDomainTests(unittest.TestCase):
 
             def answer(self, state):
                 return {"status": "answered", "answer": "Isolez les systèmes.", "citations": ["cisa/p1"], "uncertainties": []}
+
+            def intent(self, question):
+                return Intent(incident=True)
 
             def verify(self, state):
                 return Verdict(supported=True, supporting_citations=["cisa/p1"], reason="Soutenu.")
@@ -185,11 +201,13 @@ class CybersecDomainTests(unittest.TestCase):
                 click(app, "Rechercher sans générer")
             self.assertIn("pas encore indexé", app.error[0].value)
             with patch("cybersecassist.web.corpus_source.get_index", Index):
+                click(app, "Rechercher sans générer")
                 click(app, "Générer la réponse sourcée")
             shown = [t.value for t in app.text]
             self.assertIn("Isolez les systèmes.", shown)
+            self.assertTrue(any("Incident reconnu" in i.value for i in app.info))
             self.assertIn("[1] Guide CISA › Réponse · p. 3", shown)
-        self.assertEqual(calls, [(["finance"], 5)])
+        self.assertEqual(calls, [(["finance"], 5, False), (["finance"], 5, True)])
 
 
 if __name__ == "__main__":

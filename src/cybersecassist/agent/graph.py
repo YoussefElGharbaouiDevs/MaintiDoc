@@ -46,7 +46,15 @@ def table_definition(question, evidence, document_context=""):
 
 
 def build_graph(search, model, tool, *, allow_reads=True, allow_ticket=True):
-    service = load_domain().service
+    service, detects_incidents = load_domain().service, bool(load_domain().prompts.intent)
+
+    def intent(state):
+        if not detects_incidents:
+            return {"incident": False}
+        try:
+            return {"incident": model.intent(state["question"]).incident}
+        except ValidationError:
+            return {"incident": False}
 
     def plan(state):
         if not service:  # Ni outil ni ticket dans ce domaine : pas d’appel au modèle.
@@ -71,7 +79,8 @@ def build_graph(search, model, tool, *, allow_reads=True, allow_ticket=True):
 
     def retrieve(state):
         attempt = state.get("attempt", 0) + 1
-        return {"attempt": attempt, "search": search(state["question"], attempt)}
+        options = {"incident": True} if state.get("incident") else {}
+        return {"attempt": attempt, "search": search(state["question"], attempt, **options)}
 
     def generate(state):
         if not sources(state):
@@ -123,11 +132,11 @@ def build_graph(search, model, tool, *, allow_reads=True, allow_ticket=True):
         return {"ticket": tool(service.create, {**state["draft"], "approval_token": token})}
 
     graph = StateGraph(State)
-    for name, node in [("plan", plan), ("read", read), ("retrieve", retrieve), ("generate", generate), ("verify", verify),
+    for name, node in [("intent", intent), ("plan", plan), ("read", read), ("retrieve", retrieve), ("generate", generate), ("verify", verify),
                        ("draft", draft), ("approval", approval),
                        ("clarification", lambda s: {"answer": clarify(s["reason"])})]:
         graph.add_node(name, node)
-    for start, end in [(START, "plan"), ("plan", "read"), ("read", "retrieve"), ("retrieve", "generate"), ("generate", "verify"),
+    for start, end in [(START, "intent"), ("intent", "plan"), ("plan", "read"), ("read", "retrieve"), ("retrieve", "generate"), ("generate", "verify"),
                        ("draft", "approval"), ("approval", END), ("clarification", END)]:
         graph.add_edge(start, end)
     graph.add_conditional_edges("verify", route, ["retrieve", "draft", "clarification", END])

@@ -52,6 +52,7 @@ class Ui(Strict):
 
 
 class Prompts(Strict):
+    intent: str | None = Field(default=None, pattern=f"^{PROMPT_ID}$")  # Absent : pas de détection d’incident.
     plan: str | None = Field(default=None, pattern=f"^{PROMPT_ID}$")
     answer: str = Field(pattern=f"^{PROMPT_ID}$")
     evidence_check: str = Field(pattern=f"^{PROMPT_ID}$")
