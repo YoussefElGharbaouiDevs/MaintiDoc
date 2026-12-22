@@ -53,6 +53,8 @@ class Ui(Strict):
 
 class Prompts(Strict):
     intent: str | None = Field(default=None, pattern=f"^{PROMPT_ID}$")  # Absent : pas de détection d’incident.
+    visual_analysis: str | None = Field(default=None, pattern=f"^{PROMPT_ID}$")  # Absent : la photo ne guide pas la recherche.
+    triage: str | None = Field(default=None, pattern=f"^{PROMPT_ID}$")  # Incident, catégorie, impact et étendue (API web).
     plan: str | None = Field(default=None, pattern=f"^{PROMPT_ID}$")
     answer: str = Field(pattern=f"^{PROMPT_ID}$")
     evidence_check: str = Field(pattern=f"^{PROMPT_ID}$")

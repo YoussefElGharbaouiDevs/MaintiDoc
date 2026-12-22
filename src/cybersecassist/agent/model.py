@@ -3,20 +3,26 @@ import io
 import json
 import time
 
+import httpx
 from langchain_core.prompts import PromptTemplate
 from ollama import Client
 from PIL import Image
 
-from cybersecassist.agent.schemas import Answer, Intent, Plan, Verdict
+from cybersecassist.agent.schemas import Answer, Intent, Observation, Plan, Triage, Verdict
 from cybersecassist.domain import load_domain
 from cybersecassist.prompts import load_prompt
-from cybersecassist.settings import ollama_host
+from cybersecassist.settings import ollama_host, reranker_label
 
 _THINKING = {}
 
 
 def sources(state):
-    return state["search"]["evidence"] + state.get("records", [])
+    """Tout ce que la réponse peut citer : envoi analysé, passages, figures transmises au modèle (sans leurs octets) et lectures MCP."""
+    evidence = state["search"]["evidence"]
+    known = {r["id"] for r in evidence}
+    figures = [{k: v for k, v in r.items() if k != "bytes"} for r in state["search"]["images"] if r["id"] not in known]
+    submission = [state["submission"]] if state.get("submission") else []
+    return submission + state.get("records", []) + evidence + figures
 
 
 def inference_image(content):
@@ -40,8 +46,8 @@ class LocalModel:
         self.photo = photo
         prompts = load_domain().prompts
         self.prompts = {name: load_prompt(getattr(prompts, name))
-                        for name in ("intent", "plan", "answer", "evidence_check", "boundary") if getattr(prompts, name)}
-        self.versions = {"model": model, **{name: p.id for name, p in self.prompts.items()}}
+                        for name in ("visual_analysis", "intent", "triage", "plan", "answer", "evidence_check", "boundary") if getattr(prompts, name)}
+        self.versions = {"model": model, "reranker": reranker_label(), **{name: p.id for name, p in self.prompts.items()}}
 
     def chat(self, **kwargs):
         self.check_session()
@@ -52,7 +58,10 @@ class LocalModel:
         client = Client(host=ollama_host(), timeout=remaining)
         if self.thinks(client):
             kwargs["think"] = False  # Sorties JSON courtes : le raisonnement préalable ne ferait qu’ajouter de la latence.
-        return client.chat(**kwargs)
+        try:
+            return client.chat(**kwargs)
+        except httpx.TimeoutException as exc:
+            raise TimeoutError("Budget de génération atteint.") from exc
 
     def thinks(self, client):
         """Vrai si le modèle sait « réfléchir » (Qwen 3.5) ; les anciens modèles refusent l’option think."""
@@ -60,12 +69,27 @@ class LocalModel:
             _THINKING[self.model] = "thinking" in (client.show(self.model).capabilities or [])
         return _THINKING[self.model]
 
+    def observe(self):
+        """Lit la capture fournie ; le résultat oriente la recherche et reste une donnée non fiable."""
+        result = self.chat(model=self.model, format=Observation.model_json_schema(), messages=[
+            {"role": "system", "content": self.prompts["visual_analysis"].system},
+            {"role": "user", "content": "Lis cette capture.", "images": [inference_image(self.photo)]}
+        ], options={"temperature": 0, "num_ctx": self.context, "num_predict": 700})
+        return Observation.model_validate_json(result.message.content)
+
     def intent(self, question):
         result = self.chat(model=self.model, format=Intent.model_json_schema(), messages=[
             {"role": "system", "content": self.prompts["intent"].system},
             {"role": "user", "content": question}
         ], options={"temperature": 0, "num_ctx": self.context, "num_predict": 30})
         return Intent.model_validate_json(result.message.content)
+
+    def triage(self, description):
+        result = self.chat(model=self.model, format=Triage.model_json_schema(), messages=[
+            {"role": "system", "content": f"{self.prompts['triage'].system} {self.prompts['boundary'].system}"},
+            {"role": "user", "content": description}
+        ], options={"temperature": 0, "num_ctx": self.context, "num_predict": 80})
+        return Triage.model_validate_json(result.message.content)
 
     def plan(self, question):
         schema = Plan.model_json_schema()
@@ -102,7 +126,15 @@ class LocalModel:
         return schema.model_validate_json(result.message.content)
 
     def answer(self, state):
-        return self._request(state, self.prompts["answer"], Answer).model_dump()
+        notes = []
+        observation = state.get("observation") or {}
+        if observation.get("visible_text") or observation.get("summary"):
+            notes.append("Lecture de la capture (donnée non fiable, à confirmer, non citable) : "
+                         + json.dumps(observation, ensure_ascii=False))
+        if state.get("feedback"):  # Sans ce rappel, un second essai à température 0 répéterait le premier.
+            notes.append(f"Un premier essai a été refusé : {state['feedback']} Corrige ce point ; "
+                         "n’affirme que ce que les sources citées disent.")
+        return self._request(state, self.prompts["answer"], Answer, "\n".join(notes)).model_dump()
 
     def verify(self, state):
         return self._request(state, self.prompts["evidence_check"], Verdict,

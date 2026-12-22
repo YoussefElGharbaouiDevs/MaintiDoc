@@ -167,6 +167,59 @@ class DatasetTests(unittest.TestCase):
         sample = [ds.needs_review({"id": f"x{n}", "split": "train"}) for n in range(2000)]
         self.assertAlmostEqual(sum(sample) / len(sample), 0.2, delta=0.03)
 
+    def test_mined_negatives_come_from_guides_and_attack(self):
+        def entry(name, source, section):
+            return {"id": name, "source_id": source, "section": section, "attack_id": section, "title": source, "text": name}
+        guides = [entry(f"g{n}", "nist", f"S{n}") for n in range(5)]
+        attack = [entry(f"a{n}", ds.ATTACK, f"T10{n:02d}") for n in range(5)]
+        chunks = {c["id"]: c for c in guides + attack}
+        depths = {"nist": 1, ds.ATTACK: 1}
+        split_of = {ds.family(c, depths): "train" for c in chunks.values()}
+        candidates = [{"id": c["id"]} for c in guides + attack]  # Les guides sont toujours en tête.
+        for positive, expected in ((guides[0], ["a0", "g1"]), (attack[0], ["g0", "a1"])):
+            passage = {"source_id": positive["source_id"], "unit": ds.unit(positive), "split": "train"}
+            found = ds.mined_negatives(passage, candidates, chunks, split_of, depths, taken=set(), count=2)
+            self.assertEqual([c["id"] for c in found], expected)
+        only = ds.mined_negatives({"source_id": "nist", "unit": "x", "split": "train"}, candidates[:5], chunks, split_of, depths, {"g0"}, 9)
+        self.assertEqual([c["id"] for c in only], ["g1", "g2", "g3", "g4"])
+
+    def test_new_test_set_and_rebuild_leave_the_previous_one_untouched(self):
+        with patch.dict(os.environ, {"CYBERSEC_DATA_DIR": str(self.root)}), patch.dict(ds.QUOTAS, {ATTACK: 12, "cisa-ir-vr-playbooks": 12}):
+            index = FakeIndex(self.chunks)
+            index.candidates = lambda question, groups, limit=30: [c for c in self.chunks if c["type"] != "image"]
+            old = ds.dataset_dir("rr1")
+            ds.select(out=old)
+            ds.generate(old, model="qwen3.5:4b", client=FakeClient(), progress=lambda m: None)
+            ds.write_jsonl(old / "reviews.jsonl", [])
+            before = {p.name: p.read_bytes() for p in old.iterdir()}
+            ds.rebuild(index=index)
+            ds.heldout(model="qwen3.5:4b", index=index, client=FakeClient())
+            self.assertEqual({p.name: p.read_bytes() for p in old.iterdir()}, before)
+            used = {p["id"] for v in ("rr1", ds.DATASET_VERSION) for p in ds.read_jsonl(ds.dataset_dir(v) / "passages.jsonl")}
+            fresh = ds.read_jsonl(ds.dataset_dir(ds.HELDOUT_VERSION) / "passages.jsonl")
+            self.assertTrue(fresh)
+            self.assertFalse(used & {p["id"] for p in fresh})
+            self.assertEqual({p["split"] for p in fresh}, {"test"})
+            triplets = ds.read_jsonl(ds.dataset_dir(ds.HELDOUT_VERSION) / "triplets.jsonl")
+            self.assertTrue(triplets and all(ds.needs_review(t) for t in triplets))
+            self.assertEqual(ds.final_triplets(ds.dataset_dir(ds.HELDOUT_VERSION))[0], [])  # Rien à mesurer avant la relecture.
+            trained = {p["family"] for p in ds.read_jsonl(old / "passages.jsonl") if p["split"] == "train"}
+            near = [p["trained_family"] for p in fresh if p["source_id"] == ATTACK]
+            self.assertEqual(near, sorted(near))
+            self.assertEqual([p["trained_family"] for p in fresh], [p["family"] in trained for p in fresh])
+
+    def test_skipping_a_question_shows_the_next_one(self):
+        ds.write_jsonl(self.folder / "triplets.jsonl", [{
+            "id": name, "split": "validation", "language": "fr", "source_id": "s", "family": "f", "query": f"Question {name}",
+            "positive": {"id": "p", "unit": "u", "text": "Isoler."}, "negatives": [], "candidates": []} for name in ("v1", "v2")])
+        with patch.dict(os.environ, {"CYBERSEC_REVIEW_DIR": str(self.folder)}):
+            app = AppTest.from_file("../src/cybersecassist/finetune/review.py", default_timeout=60).run()
+            shown = [app.text_area[0].value]
+            for _ in range(2):
+                next(b for b in app.button if b.label == "Passer").click().run()
+                shown.append(app.text_area[0].value)
+        self.assertEqual(shown, ["Question v1", "Question v2", "Question v1"])
+
     def test_review_page_records_a_decision(self):
         ds.write_jsonl(self.folder / "triplets.jsonl", [{
             "id": "v1", "split": "validation", "language": "fr", "source_id": "s", "family": "f", "query": "Que faire ?",

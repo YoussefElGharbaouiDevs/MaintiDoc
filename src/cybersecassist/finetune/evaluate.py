@@ -20,7 +20,7 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
-from cybersecassist.finetune.dataset import DATASET_VERSION, dataset_dir, final_triplets
+from cybersecassist.finetune.dataset import ATTACK, DATASET_VERSION, dataset_dir, final_triplets
 from cybersecassist.settings import BASE_RERANKER, data_dir
 
 BASE_RERANKER_REVISION = "1427fd652930e4ba29e8149678df786c240d8825"
@@ -97,6 +97,9 @@ def mean(rows, metric):
 def summary(rows, triplets):
     """Moyennes globales, puis par langue et par source."""
     result = {"all": {m: round(mean(rows, m), 4) for m in METRICS}, "n": len(rows)}
+    for row_key, name in (("guides", False), ("attack", True)):  # Une moyenne globale cacherait une baisse sur les guides.
+        group = [row for row, triplet in zip(rows, triplets) if (triplet["source_id"] == ATTACK) == name]
+        result[row_key] = {**{m: round(mean(group, m), 4) for m in METRICS}, "n": len(group)}
     for key in ("language", "source_id"):
         groups = defaultdict(list)
         for row, triplet in zip(rows, triplets):
@@ -127,6 +130,11 @@ def compare(triplets, rerankers):
     if {"original", "finetuned"} <= set(rerankers):
         results["finetuned_vs_original"] = {mode: {m: paired_bootstrap(per[f"finetuned/{mode}"], per[f"original/{mode}"], m)
                                                    for m in METRICS} for mode in ("rerank", "fusion")}
+        results["finetuned_vs_original_by_family"] = {}
+        for name, attack in (("guides", False), ("attack", True)):
+            keep = [i for i, t in enumerate(triplets) if (t["source_id"] == ATTACK) == attack]
+            results["finetuned_vs_original_by_family"][name] = paired_bootstrap(
+                [per["finetuned/rerank"][i] for i in keep], [per["original/rerank"][i] for i in keep])
         results["finetuned_vs_hybrid"] = {mode: paired_bootstrap(per[f"finetuned/{mode}"], per["hybrid"])
                                           for mode in ("rerank", "fusion")}
     return results
@@ -146,6 +154,8 @@ def write_run(record, name):
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}-{name}.json"
     path.write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
+    from cybersecassist.evaluation.tracking import log_run
+    log_run(record, name, path)
     return path
 
 
@@ -168,7 +178,7 @@ def main():
     results = compare(triplets, rerankers)
     import torch
     record = {"kind": "reranker-evaluation", "split": args.split, "provisional": args.unreviewed,
-              "dataset": {"version": DATASET_VERSION, "sha256": data_fingerprint(folder), "report": report,
+              "dataset": {"version": folder.name, "sha256": data_fingerprint(folder), "report": report,
                           "questions": len(triplets)},
               "models": {"original": f"{BASE_RERANKER}@{BASE_RERANKER_REVISION}", "finetuned": args.model},
               "rank_fusion_k": RANK_FUSION_K, "environment": {"python": platform.python_version(),
@@ -181,6 +191,13 @@ def main():
     for mode, values in results.get("finetuned_vs_original", {}).items():
         gap = values["ndcg@5"]
         print(f"fine-tuned − original ({mode}) nDCG@5 {gap['difference']:+.3f} [{gap['low']:+.3f}, {gap['high']:+.3f}]")
+    for name, gap in results.get("finetuned_vs_original_by_family", {}).items():
+        print(f"  {name:8} nDCG@5 {gap['difference']:+.3f} [{gap['low']:+.3f}, {gap['high']:+.3f}]")
+    if args.model:
+        overall, guides = results["finetuned_vs_original"]["rerank"]["ndcg@5"], results["finetuned_vs_original_by_family"]["guides"]
+        reached = overall["low"] > 0 and guides["difference"] >= 0
+        print("Objectif atteint : gain certain à 95 % et pas de baisse sur les guides." if reached
+              else "Objectif NON atteint : le rapport doit le dire.")
     print("run:", path)
 
 

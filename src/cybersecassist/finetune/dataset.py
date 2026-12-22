@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 from cybersecassist.knowledge.ingest import ingested_dir, read_chunks
 from cybersecassist.settings import data_dir
 
-DATASET_VERSION = "rr1"
+DATASET_VERSION = "rr2"
 SPLITS = {"train": 0.70, "validation": 0.15, "test": 0.15}
 NEGATIVES = 3
 MINED_LIMIT = 30
@@ -117,17 +117,20 @@ def assign_splits(chunks, depths, selected):
     return split_of
 
 
-def select(ingested=None, out=None):
+def select(ingested=None, out=None, avoid=()):
+    """avoid : jeux précédents dont aucun passage n’est repris, pour un test que personne n’a encore regardé."""
     ingested = Path(ingested or ingested_dir())
     chunks = [c for folder in sorted(ingested.glob("*/chunks.jsonl")) for c in read_chunks(folder.parent.name, ingested)]
     depths = family_depths([c for c in chunks if c["type"] != "image"])
+    previous = [p for version in avoid for p in read_jsonl(dataset_dir(version) / "passages.jsonl")]
+    used, trained = {p["id"] for p in previous}, {p["family"] for p in previous if p["split"] == "train"}
     pool = defaultdict(list)
     for chunk in chunks:
-        if eligible(chunk):
+        if eligible(chunk) and chunk["id"] not in used:
             pool[chunk["source_id"]].append(chunk)
     selected = []
     for source_id, candidates in pool.items():
-        candidates.sort(key=lambda c: stable(c["id"]))
+        candidates.sort(key=lambda c: (family(c, depths) in trained, stable(c["id"])))  # D’abord les familles jamais apprises.
         if source_id == ATTACK:  # Surtout des techniques, un sixième de fiches d’atténuation.
             techniques = [c for c in candidates if c["type"] == "technique"]
             mitigations = [c for c in candidates if c["type"] == "mitigation"]
@@ -254,6 +257,24 @@ def structural_negative(passage, chunks_by_id, split_of, depths):
     return pool[0][1]
 
 
+def mined_negatives(passage, candidates, chunks_by_id, split_of, depths, taken, count):
+    """Négatifs tirés à tour de rôle des guides et d’ATT&CK.
+
+    Les candidats placent toujours les guides en premier. Dans rr1, prendre les premiers donnait 1 101 négatifs « guide »
+    et aucun « ATT&CK » aux questions sur les guides : le modèle n’apprenait jamais à écarter une fiche ATT&CK.
+    """
+    pools = {True: [], False: []}
+    for candidate in candidates:
+        chunk = chunks_by_id.get(candidate["id"])
+        if chunk and chunk["id"] not in taken and unit(chunk) != passage["unit"] and split_of.get(family(chunk, depths)) == passage["split"]:
+            pools[chunk["source_id"] == ATTACK].append(chunk)
+    chosen, attack = [], passage["source_id"] != ATTACK  # On commence par l’autre famille de sources.
+    while len(chosen) < count and (pools[True] or pools[False]):
+        chosen.append((pools[attack] or pools[not attack]).pop(0))
+        attack = not attack
+    return chosen
+
+
 def candidate_entry(chunk):
     from cybersecassist.knowledge.hybrid import embed_text
     return {"id": chunk["id"], "unit": unit(chunk), "text": embed_text(chunk)}
@@ -294,13 +315,8 @@ def build(folder=None, ingested=None, index=None, progress=print):
                 structural = structural_negative(passage, chunks_by_id, split_of, depths)
                 if structural:
                     negatives.append({**candidate_entry(structural), "kind": "structural"})
-                for candidate in candidates:
-                    if len(negatives) == NEGATIVES:
-                        break
-                    chunk = chunks_by_id.get(candidate["id"])
-                    if (chunk and unit(chunk) != passage["unit"] and split_of.get(family(chunk, depths)) == passage["split"]
-                            and chunk["id"] not in {n["id"] for n in negatives}):
-                        negatives.append({**candidate_entry(chunk), "kind": "mined"})
+                negatives += [{**candidate_entry(c), "kind": "mined"} for c in mined_negatives(
+                    passage, candidates, chunks_by_id, split_of, depths, taken={n["id"] for n in negatives}, count=NEGATIVES - len(negatives))]
                 triplet = {"id": f"{passage['id']}#{lang[:2]}", "split": passage["split"], "language": lang[:2],
                            "query": question, "family": passage["family"], "source_id": passage["source_id"],
                            "positive": {**candidate_entry(positive), "kind": "positive"}, "negatives": negatives}
@@ -314,7 +330,7 @@ def build(folder=None, ingested=None, index=None, progress=print):
         if own_index:
             index.db.close()
     write_jsonl(folder / "triplets.jsonl", triplets)
-    manifest = {"version": DATASET_VERSION, "built": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    manifest = {"version": folder.name, "built": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 "question_prompt": QUESTION_PROMPT_ID, "models": sorted({r["model"] for r in generated}),
                 "passages": len(passages), "questions": len(generated) * 2, "triplets": len(triplets),
                 "by_split": dict(Counter(t["split"] for t in triplets)),
@@ -326,12 +342,51 @@ def build(folder=None, ingested=None, index=None, progress=print):
     return manifest
 
 
+HELDOUT_VERSION = "heldout1"
+REUSED = ("passages.jsonl", "questions.jsonl", "families.json", "reviews.jsonl")
+
+
+def rebuild(index=None, source="rr1"):
+    """rr2 : mêmes passages, questions et relectures que rr1, négatifs équilibrés. Aucun appel au modèle de questions."""
+    old, new = dataset_dir(source), dataset_dir(DATASET_VERSION)
+    missing = [name for name in REUSED if not (old / name).exists()]
+    if missing:
+        raise SystemExit(f"Fichiers absents de {old} : {', '.join(missing)}")
+    new.mkdir(parents=True, exist_ok=True)
+    for name in REUSED:
+        (new / name).write_bytes((old / name).read_bytes())
+    return build(new, index=index)
+
+
+def heldout(model=None, limit=None, index=None, client=None):
+    """Nouveau jeu de test : passages jamais utilisés par rr1 ni rr2, tous marqués « test » et tous à relire par une personne."""
+    folder = dataset_dir(HELDOUT_VERSION)
+    if not (folder / "passages.jsonl").exists():
+        avoid = ("rr1", DATASET_VERSION)
+        trained = {p["family"] for version in avoid for p in read_jsonl(dataset_dir(version) / "passages.jsonl") if p["split"] == "train"}
+        passages = select(out=folder, avoid=avoid)
+        write_jsonl(folder / "passages.jsonl", [{**p, "split": "test", "trained_family": p["family"] in trained} for p in passages])
+        print(f"{len(passages)} passages, dont {sum(p['family'] in trained for p in passages)} proches d’un passage d’entraînement "
+              "(même technique ou même chapitre).")
+        layout = json.loads((folder / "families.json").read_text(encoding="utf-8"))
+        layout["split_of"] = {name: "test" for name in layout["split_of"]}
+        (folder / "families.json").write_text(json.dumps(layout, ensure_ascii=False, indent=1), encoding="utf-8")
+    generate(folder, model=model, limit=limit, client=client)
+    return build(folder, index=index)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Préparer le jeu de données du reranker.")
-    parser.add_argument("step", choices=["select", "generate", "build", "all"])
+    parser.add_argument("step", choices=["select", "generate", "build", "all", "rebuild", "heldout"])
     parser.add_argument("--limit", type=int, help="nombre maximal de passages à générer (essai)")
     parser.add_argument("--model", help="modèle Ollama (par défaut CYBERSEC_MODEL)")
     args = parser.parse_args()
+    if args.step == "rebuild":
+        print(json.dumps(rebuild(), ensure_ascii=False, indent=1))
+        return
+    if args.step == "heldout":
+        print(json.dumps(heldout(model=args.model, limit=args.limit), ensure_ascii=False, indent=1))
+        return
     if args.step in ("select", "all"):
         if (dataset_dir() / "passages.jsonl").exists():
             print("passages.jsonl existe déjà : sélection conservée (supprimer le fichier pour la refaire).")
@@ -342,10 +397,6 @@ def main():
         generate(model=args.model, limit=args.limit)
     if args.step in ("build", "all"):
         print(json.dumps(build(), ensure_ascii=False, indent=1))
-
-
-if __name__ == "__main__":
-    main()
 
 
 # ---------------------------------------------------------------- relecture et export final
@@ -411,3 +462,7 @@ def final_triplets(folder=None, require_review=True):
         kept.append(triplet)
         report[f"kept ({triplet['split']})"] += 1
     return kept, dict(report)
+
+
+if __name__ == "__main__":
+    main()

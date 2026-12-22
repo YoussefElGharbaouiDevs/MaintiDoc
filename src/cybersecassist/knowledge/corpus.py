@@ -76,8 +76,13 @@ def fetch(data, root, record=False, only=None, download=curl_download):
             target.parent.mkdir(parents=True, exist_ok=True)
             partial = target.with_name(target.name + ".part")
             try:
-                download(item["url"], partial)
-                actual = digest(partial)
+                try:
+                    download(item["url"], partial)
+                    actual = digest(partial)
+                except (OSError, subprocess.CalledProcessError) as exc:  # Un site indisponible n’arrête pas les autres.
+                    reason = f"curl exit {exc.returncode}" if isinstance(exc, subprocess.CalledProcessError) else exc
+                    report.append((item["path"], f"download failed ({reason})"))
+                    continue
                 if item.get("sha256") and actual != item["sha256"]:
                     report.append((item["path"], "hash mismatch: rejected"))
                     continue

@@ -4,7 +4,7 @@
 **Users:** employees (they report and ask) and security analysts (they investigate and approve)
 **Channels (v1):** a web interface and WhatsApp
 **v1 use cases:** analyzing phishing emails and screenshots, guided incident response, and vulnerability information
-**Status:** design proposal. It revises `CyberSecAssist_Architecture_and_Datasets.md` so that it meets every requirement of the course brief (`docs/course/brief_v2.pdf`) and builds on the existing MaintiDoc code instead of replacing it.
+**Status:** implemented on 2026-12-22 except the items in §20, which takes precedence over the earlier sections. It revises `CyberSecAssist_Architecture_and_Datasets.md` so that it meets every requirement of the course brief (`docs/course/brief_v2.pdf`) and builds on the existing MaintiDoc code instead of replacing it.
 
 > Items marked **[to verify]** are assumptions about licences, APIs or third-party services. Check each against the original source before relying on it, and record the result in the source manifest (§10.3).
 
@@ -43,7 +43,7 @@ Voice messages, Telegram and Discord, automatic inbox scanning, mail providers o
 
 | Brief requirement | Where it is met |
 |---|---|
-| Open-weight vision-language model, multimodal RAG (text + image) | §6: Qwen2.5-VL via Ollama; screenshots are a core input; CLIP image retrieval kept |
+| Open-weight vision-language model, multimodal RAG (text + image) | §6: Qwen 3.5 4B (vision) via Ollama; screenshots are a core input; CLIP image retrieval kept |
 | Qdrant, BGE-M3, multilingual CLIP-compatible image encoder, PyMuPDF + local OCR | §6: kept from the current code |
 | Reranking with a **fine-tuned** small multilingual reranker | §12 |
 | LangChain + LangGraph: state, loop limits, human-approval pause | §5 |
@@ -78,7 +78,7 @@ flowchart TB
     RAG --> QD[(Qdrant: dense + sparse text vectors, CLIP image vectors)]
     QD --> RR[Fine-tuned cross-encoder reranker]
 
-    EA --> VLM[Qwen2.5-VL, open weights]
+    EA --> VLM[Qwen 3.5 4B vision, open weights]
     MCPC --> MCPS[MCP server: permission checks on every call]
     MCPS --> TI[(Local threat-intel snapshots: KEV, NVD, EPSS, OpenPhish, ATT&CK)]
     MCPS --> INC[(Incidents, assets, tickets, approvals)]
@@ -498,9 +498,9 @@ Phase 1 (domain-neutral code) and the repository reorganization are done. The pa
 | Module (in `src/cybersecassist/`) | Next change |
 |---|---|
 | `settings.py`, `domain.py`, `prompts.py` | Done: `config/domains/cybersec.yaml` is the default. A domain may omit its PDF manual (the ingested corpus is searched) and its MCP service (no tools, no tickets, no plan call) |
-| `knowledge/extraction.py` | Same for PDFs; add HTML and STIX loaders |
-| `knowledge/retrieval.py` | Add BGE-M3 sparse vectors and source metadata; same revision isolation |
-| `knowledge/sources.py` | Catalogue + licence manifest (`corpus/manifest.yaml`, §10.3) |
+| `knowledge/extraction.py` | SAN demo only. The corpus uses `knowledge/ingest.py` (PDF, Markdown, STIX) |
+| `knowledge/retrieval.py` | SAN demo index and the shared encoders. The corpus uses `knowledge/hybrid.py` |
+| `knowledge/sources.py` | SAN demo archive. The corpus catalogue is `corpus/manifest.yaml` (§10.3) |
 | `agent/schemas.py`, `agent/model.py`, `agent/graph.py` | New nodes `analyze_input` and intent planning; same verify / retry / clarification / approval pattern |
 | `services/maintenance/` (`store.py`, `server.py`, `client.py`) | Replaced by `services/incidents/` (tools in §7) in Phase 3 |
 | `security/accounts.py`, `security/signup.py`, `security/vault.py` | Roles are already `employee`/`analyst`; admin stays a flag |
@@ -508,6 +508,8 @@ Phase 1 (domain-neutral code) and the repository reorganization are done. The pa
 | New | `api/` (FastAPI), `channels/whatsapp.py`, `mailbox/gmail.py`, `ti/`, `emailscan.py`, `evaluation/`, `finetune/` |
 
 **State on 2026-12-20:** the web app answers from the corpus. Manual check with the real model on a few questions (not an evaluation): phishing click, stolen password and ransomware get sourced, verified answers on the first attempt; an offensive request and an off-topic question are declined. On the CPU laptop a request takes about 2 minutes, and one that needs a second attempt can exceed the 360 s budget.
+
+**Corrections of 2026-12-22:** a screenshot is read first (`observe` node, prompt `visual_analysis_v1`) and its text completes the search; with intent, two answers and two checks this uses the full budget of 6 model calls. Figures sent to the model can be cited and are checked. A second attempt replaces the passages the check rejected and states why the first failed; running out of time there ends with a clarification. Several cited ATT&CK IDs share the places. Table rows and figures take the heading above them. ATT&CK detections include their analytics. Each answer records the reranker. These changes are covered by automated tests; they have not yet been measured with the real models.
 
 Each step keeps the test suite passing; tests are rewritten for the new domain as each module changes.
 
@@ -553,7 +555,31 @@ Each step keeps the test suite passing; tests are rewritten for the new domain a
 ## 19. Open questions
 
 1. Which GPU is available for the defense (decides the model size and the 60 s target)?
-2. Is WhatsApp access (Meta business account + test number) possible in time, or should Telegram be the fallback channel?
-3. Does the professor accept English-first sources with a smaller French evaluation set?
+2. Is WhatsApp access (Meta business account + test number) possible in time?
+3. Does the professor accept the cybersecurity domain and English-first sources?
 4. Which licences in §10 block indexing once checked, and what replaces them?
-5. Which Google accounts will be the Gmail test users for the demo? Each must be added to the OAuth consent screen and reconnected every 7 days while the app is in Testing mode.
+
+---
+
+## 20. Implementation status (2026-12-22)
+
+| Area | State |
+|---|---|
+| Threat data and MCP tools (§7, §11.1) | Implemented. Tools are chosen by rules, not by the model: submitted content cannot trigger one, and planning costs no model call |
+| Tickets (§5, §7) | Implemented. Employees report, analysts approve; the persistent approval graph stores only the draft ID, never its content or the token |
+| Static analysis, categories, severity (§8, §9) | Implemented, with `ransomware` as an extra category. The model proposes category, impact and scope; the rubric computes the level |
+| Web application (§4.1) | FastAPI and React. Streamlit remains only for the SAN demo |
+| WhatsApp (§4.2) | Implemented and tested against a simulated Meta API; not tried with a real number |
+| Reranker (§12) | Likely cause found (below); `rr2` and the new test set still have to be built and trained where the corpus is indexed |
+| Evaluation (§15) | 150 scenarios and a runner; the 80 cases that need no model pass. The other 70 have not been run, and no person has reviewed the set |
+| Docker Compose, CI, MLflow logging (§16) | Written; not run on a Docker host |
+
+**Differences from the design**
+
+- **Gmail** is not implemented: the brief does not ask for it.
+- **SQLite and encrypted files** replace PostgreSQL and MinIO, which the brief lists as possible choices. One machine running one generation at a time does not need them.
+- **`search_attack`** is not an MCP tool: ATT&CK is already part of the search.
+- **Corpus:** 7 sources. The brief asks for 30 to 50 documents in two families.
+- **Time:** the 60 s limit of the brief is not met on CPU. The code allows 360 s.
+
+**Reranker diagnosis.** Per family on the old test set (nDCG@5), fine-tuning improved guides (0.560 to 0.619) and left ATT&CK almost unchanged (0.769 to 0.774). The 0.688 on guides belongs to the former rank fusion, which scored 0.257 on ATT&CK. In `rr1`, negatives were the first candidates in the list, and guides always come first: questions about guides received 1,101 guide negatives and no ATT&CK negative, while questions about ATT&CK received 642 guide negatives. On validation, an ATT&CK passage reaches the top five of 26 of the 76 guide questions; removing those passages raises the guide score from 0.621 to 0.666. `rr2` keeps the questions and draws negatives from both families in turn. Only retraining can confirm the cause. With the spread observed, about 400 test questions are needed to establish a gain of 0.03.

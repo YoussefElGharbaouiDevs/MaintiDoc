@@ -1,13 +1,17 @@
 """Chemins du projet et variables d’environnement, lus en un seul endroit."""
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-CONFIG_DIR = PROJECT_ROOT / "config"
-PROMPT_DIR = PROJECT_ROOT / "prompts"
-CORPUS_MANIFEST = PROJECT_ROOT / "corpus" / "manifest.yaml"
+# Dépôt cloné : fichiers à la racine. Installation normale : copies incluses dans le paquet (voir pyproject.toml).
+_CHECKOUT = Path(__file__).resolve().parents[2]
+_IN_CHECKOUT = (_CHECKOUT / "config" / "domains").is_dir()
+PROJECT_ROOT = _CHECKOUT if _IN_CHECKOUT else Path.cwd()
+_ASSETS = _CHECKOUT if _IN_CHECKOUT else Path(__file__).resolve().parent / "_assets"
+CONFIG_DIR = _ASSETS / "config"
+PROMPT_DIR = _ASSETS / "prompts"
+CORPUS_MANIFEST = _ASSETS / "corpus" / "manifest.yaml"
 DEFAULT_DOMAIN_FILE = CONFIG_DIR / "domains" / "cybersec.yaml"
-TESSDATA_DIR = PROJECT_ROOT / "data" / "tessdata"
 PREFIX, LEGACY_PREFIX = "CYBERSEC_", "MAINTIDOC_"
 DEFAULT_MODEL = "qwen3.5:4b"
 BASE_RERANKER = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
@@ -28,8 +32,17 @@ def domain_file():
     return Path(env("DOMAIN", DEFAULT_DOMAIN_FILE)).resolve()
 
 
+def use_local_models():
+    """Un seul dossier de poids pour l’indexation, l’application et l’évaluation : évite un second téléchargement de 6 Go."""
+    os.environ.setdefault("HF_HOME", str(data_dir() / "huggingface"))
+
+
 def corpus_dir():
     return data_dir() / "corpus"
+
+
+def tessdata_dir():
+    return data_dir() / "tessdata"
 
 
 def model_name():
@@ -40,6 +53,22 @@ def reranker_name():
     """CYBERSEC_RERANKER, sinon le reranker affiné s’il est présent, sinon le modèle d’origine."""
     finetuned = data_dir() / "models" / FINETUNED_RERANKER
     return env("RERANKER") or (str(finetuned) if (finetuned / "config.json").exists() else BASE_RERANKER)
+
+
+def reranker_label():
+    """Nom court affiché et enregistré avec chaque réponse."""
+    name = reranker_name()
+    return name if name == BASE_RERANKER else Path(name).name
+
+
+def qdrant_url():
+    """Serveur Qdrant facultatif ; HTTPS exigé hors de la machine, car la clé d’API et les données y circulent."""
+    url = os.getenv("QDRANT_URL")
+    host = urlsplit(url).hostname or "" if url else ""
+    # Un nom sans point (« qdrant ») n’existe que sur un réseau privé, comme celui de Docker Compose.
+    if url and host not in {"localhost", "127.0.0.1", "::1"} and "." in host and urlsplit(url).scheme != "https":
+        raise ValueError("La connexion à un serveur Qdrant distant exige HTTPS.")
+    return url
 
 
 def ollama_host():

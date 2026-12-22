@@ -1,17 +1,8 @@
-"""Éléments d’interface partagés : médias servis dans la session, adresse Qdrant contrôlée."""
+"""Éléments d’interface partagés : médias servis dans la session."""
 import base64
 import html
-import os
-from urllib.parse import urlsplit
 
 import streamlit as st
-
-
-def qdrant_url():
-    url = os.getenv("QDRANT_URL")
-    if url and urlsplit(url).hostname not in {"localhost", "127.0.0.1", "::1"} and urlsplit(url).scheme != "https":
-        raise ValueError("La connexion à un serveur Qdrant distant exige HTTPS.")
-    return url
 
 
 def protected_image(content, label, width):

@@ -73,7 +73,15 @@ STIX = {"type": "bundle", "objects": [
      "source_ref": "course-of-action--m", "target_ref": "attack-pattern--s",
      "description": "Teach users to report attachments.(Citation: Ref)"},
     {"type": "relationship", "id": "relationship--3", "relationship_type": "mitigates",
-     "source_ref": "course-of-action--m", "target_ref": "attack-pattern--old"}]}
+     "source_ref": "course-of-action--m", "target_ref": "attack-pattern--old"},
+    {"type": "x-mitre-analytic", "id": "x-mitre-analytic--1", "description": "Office spawns\nPowerShell.(Citation: Ref)",
+     "x_mitre_platforms": ["Windows"], "x_mitre_log_source_references": [{"name": "WinEventLog:Sysmon", "channel": "EventCode=1"}],
+     "external_references": [{"source_name": "mitre-attack", "external_id": "AN0001"}]},
+    {"type": "x-mitre-detection-strategy", "id": "x-mitre-detection-strategy--1", "name": "Detect attachments",
+     "x_mitre_analytic_refs": ["x-mitre-analytic--1"],
+     "external_references": [{"source_name": "mitre-attack", "external_id": "DET0001"}]},
+    {"type": "relationship", "id": "relationship--4", "relationship_type": "detects",
+     "source_ref": "x-mitre-detection-strategy--1", "target_ref": "attack-pattern--s"}]}
 
 MARKDOWN = """# A01:2025 Contrôle d’accès ![icon](../assets/icon.png){: style="height:80px"}
 
@@ -131,6 +139,41 @@ class IngestTests(unittest.TestCase):
         self.assertEqual((figure["text"], figure["page"]), ("Figure 1: Cycle de réponse", 3))
         self.assertTrue((self.output / "guide" / "images" / figure["image"]).is_file())
 
+    def test_table_rows_and_figures_take_the_heading_above_them(self):
+        doc = pymupdf.open()
+        page = doc.new_page()
+        picture = io.BytesIO()
+        Image.new("RGB", (200, 120), "navy").save(picture, "PNG")
+        page.insert_text((72, 80), "Containment", fontsize=14)
+        grid(page, 100, [["Step", "Action", ""], ["1", "Isolate", "now"]])
+        page.insert_image(pymupdf.Rect(72, 170, 272, 290), stream=picture.getvalue())
+        page.insert_text((72, 330), "Recovery", fontsize=14)
+        page.insert_text((72, 350), "Restore from backup.", fontsize=10)
+        grid(page, 380, [["Step", "Action", ""], ["2", "Restore", "last"], ["", "Closing", ""], ["3", "Review", "after"]])
+        doc.set_toc([[1, "Containment", 1], [1, "Recovery", 1], [1, "Closing", 1]])  # « Closing » est dans une ligne.
+        item = self.add_file("guide", "guide.pdf", doc.tobytes())
+        ingest({"sources": [entry_for("guide", [item])]}, self.root, self.output)
+        chunks = read_chunks("guide", self.output)
+        section = {c["text"].split(" | ")[0]: c["section"] for c in chunks if c["type"] == "tableau"}
+        self.assertEqual((section["Step: 1"], section["Step: 2"], section["Step: 3"]), ("Containment", "Recovery", "Closing"))
+        self.assertEqual([c["section"] for c in chunks if c["type"] == "image"], ["Containment"])
+        self.assertEqual({c["section"]: c["text"] for c in chunks if c["type"] == "texte"}["Recovery"], "Restore from backup.")
+
+    def test_two_pdfs_in_one_source_keep_distinct_passages(self):
+        items = [self.add_file("guide", name, sample_pdf()) for name in ("a.pdf", "b.pdf")]
+        ingest({"sources": [entry_for("guide", items)]}, self.root, self.output)
+        chunks = read_chunks("guide", self.output)
+        self.assertEqual(len({c["id"] for c in chunks}), len(chunks))
+        self.assertEqual(len(list((self.output / "guide" / "images").iterdir())), 2)
+
+    def test_code_blocks_are_not_headings_or_tables(self):
+        text = "# Titre\n\nAvant.\n\n```bash\n# commentaire\n| pipe\necho '<script>'\n```\n\nAprès.\n"
+        item = self.add_file("md", "a.md", text.encode())
+        chunks = load_markdown(self.root / item["path"], entry_for("md", [item]), item)
+        self.assertEqual({c["section"] for c in chunks}, {"Titre"})
+        self.assertIn("# commentaire | pipe echo '<script>'", chunks[0]["text"])
+        self.assertIn("Après.", chunks[0]["text"])
+
     def test_ingest_is_incremental_and_refuses_changed_files(self):
         item = self.add_file("doc", "a.md", MARKDOWN.encode())
         data = {"sources": [entry_for("doc", [item])]}
@@ -160,6 +203,9 @@ class IngestTests(unittest.TestCase):
         self.assertEqual(by_id["attack/T1566-technique-0"]["text"].split("\n\n")[1], "Adversaries may send phishing messages.")
         self.assertIn("M1017 User Training: Teach users to report attachments.", by_id["attack/T1566.001-mitigation-0"]["text"])
         self.assertIn("attack/M1017-mitigation-0", by_id)
+        detection = by_id["attack/T1566.001-detection-0"]["text"]
+        self.assertIn("DET0001 Detect attachments", detection)
+        self.assertIn("AN0001 [Windows] Office spawns PowerShell. Logs: WinEventLog:Sysmon (EventCode=1).", detection)
         self.assertFalse(any("T9999" in c["id"] or "Citation" in c["text"] for c in chunks))
 
     def test_pack_respects_the_size_limit(self):

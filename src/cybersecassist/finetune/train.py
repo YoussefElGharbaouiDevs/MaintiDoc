@@ -125,7 +125,7 @@ def main():
     if not triplets or not validation:
         raise SystemExit(f"Données insuffisantes ({report}). Relire la validation, ou --unreviewed pour un essai.")
     stamp = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}"
-    output = Path(args.output or data_dir() / "models" / f"reranker-{DATASET_VERSION}-{stamp}")
+    output = Path(args.output or data_dir() / "models" / f"reranker-{folder.name}-{stamp}")
     params = {"epochs": args.epochs, "batch_size": args.batch_size, "learning_rate": args.learning_rate,
               "max_length": args.max_length, "negatives": NEGATIVES, "loss": "BCEWithLogits, pos_weight=negatives",
               "warmup": 0.1, "weight_decay": 0.01, "seed": 12, "selection": "validation rerank nDCG@5"}
@@ -135,7 +135,7 @@ def main():
     import transformers
     card = {"kind": "reranker-training", "created": stamp, "provisional": args.unreviewed,
             "base_model": f"{BASE_RERANKER}@{BASE_RERANKER_REVISION}",
-            "dataset": {"version": DATASET_VERSION, "sha256": data_fingerprint(folder), "report": report,
+            "dataset": {"version": folder.name, "sha256": data_fingerprint(folder), "report": report,
                         "train_questions": len(triplets), "validation_questions": len(validation)},
             "params": params, **result,
             "improved": result["best_epoch"] > 0,

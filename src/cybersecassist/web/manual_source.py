@@ -8,8 +8,8 @@ from cybersecassist.knowledge.extraction import parse_pdf
 from cybersecassist.knowledge.retrieval import SearchIndex, revision_key
 from cybersecassist.knowledge.sources import bundled_manual, check_manual, list_manuals, read_manual, save_manual
 from cybersecassist.security.accounts import ANALYST
-from cybersecassist.settings import data_dir
-from cybersecassist.web.media import protected_download, protected_image, qdrant_url
+from cybersecassist.settings import data_dir, qdrant_url
+from cybersecassist.web.media import protected_download, protected_image
 
 cached_parse = st.cache_data(show_spinner="Extraction du PDF…")(parse_pdf)
 
@@ -80,11 +80,12 @@ class ManualSource:
     def check(self, action="document.read"):
         check_manual(self.archive, self.actor, self.name, self.digest, action)
 
-    def search(self, query, attempt, visual_query, photo, max_images):
+    def search(self, query, attempt, visual_query, photo, max_images, exclude=()):
         self.check("document.search")
         index = get_index()
         index.ensure(self.version, self.texts, self.tables, self.images)
-        return index.search(self.version, query, visual_query, photo, self.images, self.top_pages, max_images, attempt)
+        return index.search(self.version, query, visual_query, photo, self.images, self.top_pages, max_images, attempt,
+                            exclude=exclude)
 
     def show(self, selection):
         self.check()

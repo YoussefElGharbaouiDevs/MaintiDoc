@@ -1,0 +1,34 @@
+# Fiche de limites et risques
+
+**Usage prévu.** Démonstration pédagogique : reconnaître un message suspect, connaître les premiers gestes, consulter une vulnérabilité, préparer un ticket. Un analyste garde la décision.
+
+**Usages exclus.** Décision automatique, action sur un système, preuve juridique, remplacement d’une équipe de réponse, données réelles d’une entreprise.
+
+## Ce que l’assistant peut manquer
+
+| Limite | Conséquence |
+| --- | --- |
+| Petit modèle local (4 milliards de paramètres) | Réponse incomplète, catégorie ou impact mal estimé |
+| Vérification faite par le même modèle | Une affirmation mal soutenue peut passer ; ouvrir la source avant une action importante |
+| Guides surtout en anglais, écrits pour des équipes informatiques | Conseils parfois trop techniques pour un employé |
+| Analyse statique | Un site piégé récent ou une pièce jointe au nom banal ne présente aucun indice |
+| SPF, DKIM et DMARC lus dans l’en-tête | Un message transmis hors de son serveur d’origine peut contenir un en-tête falsifié |
+| Copies locales datées | Une faille ou une adresse signalée après la copie est inconnue |
+| Inventaire et historique fictifs | Aucun lien avec un parc réel |
+
+« Aucun indice connu » ne signifie jamais « sûr ».
+
+## Risques et mesures
+
+| Risque | Mesure | À surveiller |
+| --- | --- | --- |
+| Consigne cachée dans un e-mail, une image ou un document | Contenu traité comme une donnée, outils choisis par des règles, aucune action offerte au modèle | Le texte de la réponse peut être influencé |
+| Ticket créé sans accord | Jeton lié à la session et au contenu exact, contrôlé par le serveur MCP | Analyste qui approuve sans lire |
+| Fuite entre groupes | Droits relus à chaque appel, filtre avant la recherche | Mauvais groupe attribué |
+| Donnée personnelle dans une demande | Chiffrement, suppression à 30 jours, masquage dans les tickets | Noms et formats non reconnus |
+| Passage par Meta avec WhatsApp | Avertissement, liaison par code, pas d’approbation par ce canal | Conservation par Meta |
+| Perte de la clé | Sauvegarde décrite dans le README | Données irrécupérables |
+
+## État des mesures
+
+Le reranker rr1 gagne 0,031 nDCG@5, avec un intervalle à 95 % qui contient zéro. Ses questions ont été écrites et relues par un modèle d’IA, et les 150 scénarios n’ont pas encore été relus par une personne. Aucun de ces résultats ne doit être présenté comme une validation humaine.

@@ -1,5 +1,6 @@
 import copy
 import hashlib
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -47,6 +48,17 @@ class CorpusTests(unittest.TestCase):
         self.assertEqual(data["sources"][0]["files"][0]["sha256"], hashlib.sha256(PAYLOADS["https://example.test/guide.pdf"]).hexdigest())
         self.assertEqual({s for _, s in verify(data, self.root / "corpus")}, {"ok"})
         self.assertEqual({s for _, s in fetch(data, self.root / "corpus", download=None)}, {"present"})
+
+    def test_one_unreachable_site_does_not_stop_the_others(self):
+        def flaky(url, target):
+            if url.endswith("guide.pdf"):
+                raise subprocess.CalledProcessError(22, "curl")
+            fake_download(url, target)
+        data = load_manifest(self.manifest)
+        report = dict(fetch(data, self.root / "corpus", record=True, download=flaky))
+        self.assertEqual(report.pop("demo/guide.pdf"), "download failed (curl exit 22)")
+        self.assertTrue(report)
+        self.assertEqual(set(report.values()), {"downloaded, hash recorded"})
 
     def test_changed_upstream_file_is_rejected_and_not_kept(self):
         data = load_manifest(self.manifest)

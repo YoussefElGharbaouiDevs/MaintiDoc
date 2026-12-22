@@ -3,6 +3,8 @@ from typing import Literal, TypedDict
 
 from pydantic import BaseModel, Field
 
+from cybersecassist.analysis.severity import CATEGORIES, IMPACTS, SCOPES
+
 
 class Answer(BaseModel):
     status: Literal["answered", "needs_clarification"]
@@ -17,8 +19,22 @@ class Verdict(BaseModel):
     reason: str = Field(max_length=600)
 
 
+class Observation(BaseModel):
+    """Lecture d’une capture : sert à chercher, jamais de preuve."""
+    visible_text: str = Field(max_length=2000)
+    summary: str = Field(max_length=400)
+
+
 class Intent(BaseModel):
     incident: bool
+
+
+class Triage(BaseModel):
+    """Première lecture d’une demande. La gravité est calculée par la grille, pas par le modèle."""
+    incident: bool
+    category: Literal[tuple(CATEGORIES)]
+    impact: Literal[tuple(IMPACTS)]
+    scope: Literal[tuple(SCOPES)]
 
 
 class Plan(BaseModel):
@@ -32,11 +48,17 @@ class State(TypedDict, total=False):
     has_photo: bool
     document_context: str
     versions: dict
+    observation: dict
     incident: bool
+    triage: dict
+    submission: dict
     reads: list[str]
     want_ticket: bool
     attempt: int
     search: dict
+    invalid: bool
+    feedback: str
+    excluded: list[str]
     records: list[dict]
     answer: dict
     supported: bool

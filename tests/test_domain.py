@@ -207,7 +207,8 @@ class CybersecDomainTests(unittest.TestCase):
             self.assertIn("Isolez les systèmes.", shown)
             self.assertTrue(any("Incident reconnu" in i.value for i in app.info))
             self.assertIn("[1] Guide CISA › Réponse · p. 3", shown)
-        self.assertEqual(calls, [(["finance"], 5, False), (["finance"], 5, True)])
+        # L’aperçu applique la même détection d’incident ; la réponse réutilise donc ses passages.
+        self.assertEqual(calls, [(["finance"], 5, True)])
 
 
 if __name__ == "__main__":

@@ -18,7 +18,7 @@ from cybersecassist.domain import load_domain
 from cybersecassist.security.accounts import ANALYST, authorize, logout
 from cybersecassist.services.maintenance.client import call_tool
 from cybersecassist.services.maintenance.store import approve
-from cybersecassist.settings import data_dir, model_name as configured_model, ollama_host
+from cybersecassist.settings import BASE_RERANKER, data_dir, model_name as configured_model, ollama_host, reranker_label
 from cybersecassist.web.accounts_ui import account_management, login_screen
 from cybersecassist.web.corpus_source import CorpusSource, label as passage_label
 from cybersecassist.web.manual_source import ManualSource
@@ -74,6 +74,9 @@ with st.sidebar:
     st.header('Configuration')
     model_name = configured_model()
     st.text(f"Modèle local : {model_name}")
+    st.text(f"Reranker : {reranker_label()}")
+    if not DOMAIN.corpus and reranker_label() == BASE_RERANKER:
+        st.warning("Reranker affiné absent de data/models : le modèle d’origine est utilisé.")
     # Corpus : un contexte plus court tronquerait les passages sans avertir.
     ctx = st.select_slider('Contexte (tokens)', options=[2048, 4096, 8192], value=8192) if DOMAIN.corpus else 8192
     max_images = st.slider('Images transmises au VLM', 0, 2, 1)
@@ -141,7 +144,7 @@ if SERVICE:
 signature = (source.signature, question.strip(), visual_query, hashlib.sha256(photo or b"").hexdigest(),
              max_images, model_name, ctx, tuple(reads), want_ticket)
 if signature != st.session_state.get("signature"):
-    for key in ("preview", "run", "result", "approval_token"):
+    for key in ("preview", "preview_incident", "run", "result", "approval_token"):
         st.session_state.pop(key, None)
     st.session_state.signature = signature
 
@@ -154,7 +157,19 @@ if st.button("Rechercher sans générer", disabled=not question.strip()):
     try:
         authorize(DATABASE, actor, "search.request")
         with st.spinner("Recherche et sélection des preuves…"):
-            st.session_state.preview = search(question, 1)
+            incident = False
+            if DOMAIN.prompts.intent:
+                try:  # Même détection que la réponse, pour montrer les mêmes passages.
+                    incident = LocalModel(model_name, ctx, None, source.check).intent(question).incident
+                except PermissionError:
+                    raise
+                except Exception:
+                    st.caption("Modèle local indisponible : recherche générale, sans détection d’incident.")
+                    incident = None
+            st.session_state.preview = search(question, 1, **({"incident": True} if incident else {}))
+            st.session_state.preview_incident = incident
+        if photo and DOMAIN.prompts.visual_analysis:
+            st.caption("La capture est lue seulement lors de la génération : les passages peuvent alors changer.")
     except Exception as exc:
         st.error(f"Recherche indisponible : {exc}")
 
@@ -162,12 +177,12 @@ if st.button("Générer la réponse sourcée", type="primary", disabled=not ques
     try:
         for key in ("run", "result", "approval_token"):
             st.session_state.pop(key, None)
-        preview = st.session_state.get("preview")
+        preview, known = st.session_state.get("preview"), st.session_state.get("preview_incident")
 
         def graph_search(query, attempt, **options):
-            # L’aperçu ne sait pas reconnaître un incident : il ne sert que pour une question générale.
-            reuse = preview is not None and attempt == 1 and not options
-            return preview if reuse else search(query, attempt, **options)
+            # L’aperçu sert de premier essai s’il répond à la même recherche.
+            same = query == question and bool(options.get("incident")) == bool(known)
+            return preview if preview is not None and attempt == 1 and same else search(query, attempt, **options)
 
         graph = build_graph(graph_search, LocalModel(model_name, ctx, photo, source.check), tool,
                             allow_reads=can_read_maintenance, allow_ticket=can_ticket)
@@ -180,7 +195,8 @@ if st.button("Générer la réponse sourcée", type="primary", disabled=not ques
                 authorize(DATABASE, actor, "generation")
                 with tracing_context(enabled=False):
                     result = graph.invoke({"question": question, "reads": reads, "want_ticket": want_ticket,
-                                           "has_photo": bool(photo), "document_context": source.context}, config)
+                                           "has_photo": bool(photo), "document_context": source.context,
+                                           **({} if known is None or photo else {"incident": known})}, config)
             finally:
                 slot.release()
         st.session_state.run = (graph, config)
@@ -197,6 +213,9 @@ if result:
     st.subheader("Réponse")
     if result.get("incident"):
         st.info("Incident reconnu : la réponse s’appuie d’abord sur les procédures. Prévenez aussi l’équipe sécurité.")
+    if (result.get("observation") or {}).get("summary"):
+        st.caption("Lecture de la capture, à confirmer :")
+        st.text(result["observation"]["summary"])
     st.text(answer["answer"])
     if DOMAIN.corpus:
         st.caption(" · ".join(answer["citations"]))

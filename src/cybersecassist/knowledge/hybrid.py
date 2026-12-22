@@ -11,7 +11,8 @@ import os
 import re
 import threading
 import uuid
-from collections import Counter
+from collections import Counter, defaultdict
+from itertools import chain, zip_longest
 from pathlib import Path
 
 from PIL import Image
@@ -19,8 +20,8 @@ from qdrant_client import QdrantClient, models
 
 from cybersecassist.knowledge.ingest import ingested_dir, read_chunks
 from cybersecassist.knowledge.retrieval import Encoders
-from cybersecassist.security.vault import seal, unseal
-from cybersecassist.settings import data_dir
+from cybersecassist.security.vault import WrongKeyError, seal, unseal
+from cybersecassist.settings import data_dir, qdrant_url
 
 CORPUS_COLLECTION, FIGURE_COLLECTION = "cybersec_corpus", "cybersec_figures"
 INDEX_VERSION = "h1"  # À incrémenter quand le texte encodé ou les modèles changent.
@@ -80,23 +81,55 @@ class CorpusIndex:
         return self.db.count(collection, count_filter=models.Filter(
             must=[_match("source_id", [source_id]), _match("revision", [revision])])).count
 
+    def _readable(self, collection, source_id, revision):
+        """Faux si l’index vient d’une autre machine : les fragments sont chiffrés avec une autre clé."""
+        if not self.db.collection_exists(collection):
+            return True
+        points, _ = self.db.scroll(collection, scroll_filter=models.Filter(
+            must=[_match("source_id", [source_id]), _match("revision", [revision])]), limit=1, with_payload=True)
+        try:
+            self._records(points)
+        except WrongKeyError:
+            return False
+        return True
+
     def _drop_other_revisions(self, collection, source_id, revision):
         if self.db.collection_exists(collection):
             self.db.delete(collection, points_selector=models.FilterSelector(filter=models.Filter(
                 must=[_match("source_id", [source_id])], must_not=[_match("revision", [revision])])))
 
+    @staticmethod
+    def _point_id(chunk, revision):
+        return str(uuid.uuid5(uuid.NAMESPACE_URL, f"{revision}/{chunk['id']}"))
+
+    def _known_points(self, collection, source_id, revision):
+        """Points déjà écrits pour cette révision : une indexation interrompue reprend où elle s’est arrêtée."""
+        if not self.db.collection_exists(collection) or not self._readable(collection, source_id, revision):
+            return set()
+        found, offset = set(), None
+        while True:
+            points, offset = self.db.scroll(collection, scroll_filter=models.Filter(
+                must=[_match("source_id", [source_id]), _match("revision", [revision])]), limit=1000, offset=offset, with_payload=False)
+            found.update(str(p.id) for p in points)
+            if offset is None:
+                return found
+
     def _index_texts(self, chunks, revision, progress):
+        known = self._known_points(CORPUS_COLLECTION, chunks[0]["source_id"], revision) if chunks else set()
         for offset in range(0, len(chunks), BATCH):
-            batch = chunks[offset:offset + BATCH]
+            batch = [c for c in chunks[offset:offset + BATCH] if self._point_id(c, revision) not in known]
+            if not batch:
+                progress(min(offset + BATCH, len(chunks)), len(chunks))
+                continue
             vectors = self.models.hybrid([embed_text(c) for c in batch])
             self._ensure_collections(dense_size=len(vectors[0][0]))
             points = [models.PointStruct(
-                id=str(uuid.uuid5(uuid.NAMESPACE_URL, f"{revision}/{chunk['id']}")),
+                id=self._point_id(chunk, revision),
                 vector={"dense": dense.tolist(),
                         "sparse": models.SparseVector(indices=list(sparse), values=list(sparse.values()))},
                 payload=self._payload(chunk, revision)) for chunk, (dense, sparse) in zip(batch, vectors)]
             self.db.upsert(CORPUS_COLLECTION, points, wait=True)
-            progress(offset + len(batch), len(chunks))
+            progress(min(offset + BATCH, len(chunks)), len(chunks))
 
     def _index_figures(self, figures, folder, revision):
         for offset in range(0, len(figures), BATCH):
@@ -124,7 +157,8 @@ class CorpusIndex:
                 texts = [c for c in chunks if c["type"] != "image"]
                 figures = [c for c in chunks if c["type"] == "image"]
                 done = (self._count(CORPUS_COLLECTION, source_id, revision) == len(texts)
-                        and self._count(FIGURE_COLLECTION, source_id, revision) == len(figures))
+                        and self._count(FIGURE_COLLECTION, source_id, revision) == len(figures)
+                        and all(self._readable(c, source_id, revision) for c in (CORPUS_COLLECTION, FIGURE_COLLECTION)))
                 if not done:
                     self._index_texts(texts, revision, lambda d, t, s=source_id: progress(s, d, t))
                     self._index_figures(figures, folder, revision)
@@ -186,14 +220,21 @@ class CorpusIndex:
         return merged
 
     def search(self, question, groups, sources=None, limit=7, attempt=1, visual_query="", photo=None,
-               image_limit=2, per_section=2, per_source=4, incident=False):
-        """incident : événement en cours, donc procédures des guides seulement (plus les fiches ATT&CK citées)."""
+               image_limit=2, per_section=2, per_source=4, incident=False, exclude=()):
+        """incident : événement en cours, donc procédures des guides seulement (plus les fiches ATT&CK citées).
+        exclude : passages déjà cités puis écartés par la vérification, à remplacer au second essai."""
         query = INCIDENT_PREFIX + question if incident else question
         with self.lock:
             records = self.candidates(query, groups, sources, limit=30 * attempt, guides_only=incident)
+            records = [r for r in records if r["id"] not in exclude]
             cited = {i.upper() for i in ATTACK_ID.findall(question)}
-            exact = sorted((r for r in records if (r.get("attack_id") or "").upper() in cited),
-                           key=lambda r: (r["attack_id"], ATTACK_TYPES.index(r["type"]), r["id"]))
+            by_identifier = defaultdict(list)
+            for record in sorted((r for r in records if (r.get("attack_id") or "").upper() in cited),
+                                 key=lambda r: (r["attack_id"], ATTACK_TYPES.index(r["type"]), r["id"])):
+                by_identifier[record["attack_id"]].append(record)
+            # Tour à tour : une comparaison de deux techniques montre les deux, et non quatre passages de la première.
+            exact = [r for r in chain.from_iterable(zip_longest(*by_identifier.values())) if r]
+            source_cap = max(per_source, min(len(by_identifier), limit))
             others = [r for r in records if r not in exact]
             # Les fiches d’un identifiant cité restent en tête ; le reranker classe seul le reste : l’ordre des
             # candidats met toujours les guides avant ATT&CK, donc le fusionner pénalisait ATT&CK (conception §12).
@@ -203,19 +244,19 @@ class CorpusIndex:
             for record in ranked:  # Diversité : plafonds par section et par source.
                 key = (record["source_id"], record["section"])
                 cap = 4 if record in exact else per_section
-                if per[key] < cap and by_source[record["source_id"]] < per_source:
+                if per[key] < cap and by_source[record["source_id"]] < source_cap:
                     per[key] += 1
                     by_source[record["source_id"]] += 1
                     evidence.append(record)
                 if len(evidence) == limit:
                     break
-            images = self._figures(question, visual_query, photo, groups, sources, evidence, image_limit)
+            images = self._figures(question, visual_query, photo, groups, sources, evidence, image_limit, exclude)
         for record in evidence:
             record["document"] = record["title"]
         return {"evidence": evidence, "images": images,
                 "sections": list(dict.fromkeys(f"{r['title']} › {r['section']}" for r in evidence))}
 
-    def _figures(self, question, visual_query, photo, groups, sources, evidence, image_limit):
+    def _figures(self, question, visual_query, photo, groups, sources, evidence, image_limit, exclude=()):
         if not image_limit or not self.db.collection_exists(FIGURE_COLLECTION):
             return []
         sections = {(r["source_id"], r["section"]) for r in evidence}
@@ -229,8 +270,9 @@ class CorpusIndex:
             points = self.db.query_points(FIGURE_COLLECTION, query=vector.tolist(), query_filter=where,
                                           limit=10, with_payload=True).points
             for record in self._records(points):
-                # Une figure n’accompagne la réponse que si sa section est parmi les preuves, sauf photo fournie.
-                if photo or (record["source_id"], record["section"]) in sections:
+                # Une figure n’accompagne la réponse que si sa section est parmi les preuves, même avec une photo :
+                # sinon un logo ou une couverture proche de la capture serait transmis au modèle.
+                if record["id"] not in exclude and (record["source_id"], record["section"]) in sections:
                     chosen.setdefault(record["id"], record)
         figures = list(chosen.values())[:image_limit]
         for figure in figures:
@@ -250,7 +292,7 @@ def main():
     ask.add_argument("--groups", nargs="+", default=[PUBLIC_GROUP])
     ask.add_argument("--limit", type=int, default=7)
     args = parser.parse_args()
-    index = CorpusIndex(url=os.getenv("QDRANT_URL"))
+    index = CorpusIndex(url=qdrant_url())
     try:
         if args.command == "sync":
             def progress(source_id, done, total):

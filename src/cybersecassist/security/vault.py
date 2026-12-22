@@ -5,11 +5,20 @@ from contextlib import closing
 from functools import lru_cache
 from pathlib import Path
 
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
 
 from cybersecassist.settings import env
 
 PREFIX = b"MD-FERNET-1:"
+WRONG_KEY = ("Ces données ont été chiffrées avec une autre clé (autre PC, autre compte Windows ou autre CYBERSEC_DATA_KEY). "
+             "Restaurer la clé d’origine, ou relancer « python -m cybersecassist.knowledge.hybrid sync » pour réindexer le corpus.")
+
+
+class WrongKeyError(RuntimeError):
+    """Contenu illisible avec la clé active."""
+
+    def __init__(self, message=WRONG_KEY):
+        super().__init__(message)
 
 
 @lru_cache(maxsize=16)
@@ -27,7 +36,11 @@ def cipher(directory):
         db.execute("BEGIN IMMEDIATE")
         row = db.execute("SELECT protected FROM vault WHERE id=1").fetchone()
         if row:
-            _, key = win32crypt.CryptUnprotectData(row[0], None, None, None, 1)
+            try:
+                _, key = win32crypt.CryptUnprotectData(row[0], None, None, None, 1)
+            except Exception as exc:  # pywintypes.error : clé DPAPI d’un autre compte Windows.
+                raise WrongKeyError(f"{path / 'vault.sqlite'} appartient à un autre compte Windows. Le déplacer hors du "
+                                    "dossier de données pour créer une nouvelle clé, puis réindexer le corpus.") from exc
         else:
             key = Fernet.generate_key()
             protected = win32crypt.CryptProtectData(key, "CyberSecAssist", None, None, None, 1)
@@ -44,7 +57,10 @@ def unseal(directory, data, *, legacy=True):
     if isinstance(data, str):
         data = data.encode()
     if data.startswith(PREFIX):
-        return cipher(directory).decrypt(data[len(PREFIX):])
+        try:
+            return cipher(directory).decrypt(data[len(PREFIX):])
+        except InvalidToken as exc:
+            raise WrongKeyError() from exc
     if not legacy:
         raise ValueError("Enregistrement chiffré attendu.")
     return data

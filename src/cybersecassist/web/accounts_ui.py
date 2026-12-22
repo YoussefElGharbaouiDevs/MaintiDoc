@@ -46,6 +46,10 @@ def login_screen(path):
                 proof = _setup_proof(path, "signup_setup")
         else:
             st.caption("Après votre inscription, un administrateur vous attribuera un rôle et un groupe.")
+            if stage != "configured":
+                st.warning("Aucun administrateur n’existe encore. Sur le serveur, lancer : python -m "
+                           "cybersecassist.security.accounts <identifiant> --role analyst "
+                           f"--groupe {load_domain().default_group} --admin")
         with st.form("inscription", clear_on_submit=True):
             name = st.text_input("Identifiant souhaité", max_chars=64)
             password = st.text_input("Choisir un mot de passe", type="password", max_chars=256,

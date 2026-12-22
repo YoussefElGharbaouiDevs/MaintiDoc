@@ -19,8 +19,11 @@ RETENTION_SECONDS = 30 * 86400
 EMPLOYEE, ANALYST = "employee", "analyst"
 ROLES = (EMPLOYEE, ANALYST)
 LEGACY_ROLES = {"lecteur": EMPLOYEE, "technicien": ANALYST}
-READ = {"session", "document.read", "document.search", "generation", "search.request"}
+READ = {"session", "document.read", "document.search", "generation", "search.request",
+        "threat.lookup", "incident.report", "incident.history"}  # L’historique est limité à ses propres signalements.
+ANALYST_ONLY = {"document.import", "asset.read", "incident.tickets", "incident.approve", "incident.create", "incident.update"}
 DENIED = "Accès refusé ou session expirée."
+QUOTA = "Limite horaire atteinte pour ce compte. Réessayez plus tard."
 
 
 @dataclass(frozen=True)
@@ -86,7 +89,8 @@ def account_fields(login, password, role, group):
     return login, group, salt, verifier(password, salt)
 
 
-def set_account(path, login, password, role, group):
+def set_account(path, login, password, role, group, admin=False):
+    """admin=True ajoute la gestion des inscriptions ; False ne la retire pas."""
     login, group, salt, digest = account_fields(login, password, role, group)
     with registry(path) as db:
         db.execute("""INSERT INTO users(uid,login,salt,verifier,role,team) VALUES(?,?,?,?,?,?)
@@ -96,6 +100,8 @@ def set_account(path, login, password, role, group):
         uid = db.execute("SELECT uid FROM users WHERE login=?", (login,)).fetchone()[0]
         db.execute("DELETE FROM sessions WHERE uid=?", (uid,))
         db.execute("DELETE FROM signups WHERE login=?", (login,))
+        if admin:
+            db.execute("INSERT OR IGNORE INTO account_admin VALUES(?)", (uid,))
         record(db, uid, "account.set", True)
 
 
@@ -133,6 +139,17 @@ def login_user(path, login, password):
     return token
 
 
+def open_session(path, uid, seconds=900):
+    """Session courte pour un canal lié (WhatsApp) : mêmes droits et mêmes contrôles que sur le web."""
+    token = secrets.token_urlsafe(32)
+    with registry(path) as db:
+        if not db.execute("SELECT 1 FROM users WHERE uid=?", (uid,)).fetchone():
+            raise PermissionError(DENIED)
+        db.execute("INSERT INTO sessions VALUES(?,?,?)", (fingerprint(token), uid, int(time.time()) + seconds))
+        record(db, uid, "channel.session", True)
+    return token
+
+
 def logout(path, token):
     with registry(path) as db:
         sid = fingerprint(token)
@@ -150,19 +167,21 @@ def authorize(path, token, action, group=None):
         row = db.execute("""SELECT u.uid,login,role,team FROM users u JOIN sessions s ON s.uid=u.uid
                            WHERE s.fingerprint=? AND s.expires>?""", (sid, int(time.time()))).fetchone()
         allowed = bool(row and (group is None or row["team"] == group) and (
-            action in READ or (action == "document.import" and row["role"] == ANALYST)
+            action in READ or (action in ANALYST_ONLY and row["role"] == ANALYST)
             or (service and row["team"] == service.group and (action in service.reads or
                 (action in {"ticket.approve", service.create} and row["role"] == ANALYST)))))
+        exceeded = False
         quotas = {"generation": 20, "search.request": 60}
         if action in quotas and allowed:
             db.execute("BEGIN IMMEDIATE")
             recent = db.execute("SELECT count(*) FROM audit WHERE uid=? AND action=? AND allowed=1 AND ts>?",
                                 (row["uid"], action, int(time.time()) - 3600)).fetchone()[0]
             allowed = recent < quotas[action]
+            exceeded = not allowed
         if action != "session" or not allowed:
             record(db, row["uid"] if row else None, action, allowed)
     if not allowed:
-        raise PermissionError(DENIED)
+        raise PermissionError(QUOTA if exceeded else DENIED)
     return Identity(row["uid"], row["login"], row["role"], row["team"], sid)
 
 
@@ -171,6 +190,8 @@ if __name__ == "__main__":
     parser.add_argument("login")
     parser.add_argument("--role", choices=ROLES)
     parser.add_argument("--groupe")
+    parser.add_argument("--admin", action="store_true",
+                        help="donner la gestion des inscriptions (nécessaire pour un serveur ou Docker)")
     parser.add_argument("--desactiver", action="store_true")
     args = parser.parse_args()
     path = data_dir() / "security.sqlite"
@@ -183,5 +204,5 @@ if __name__ == "__main__":
     password = getpass.getpass("Mot de passe : ")
     if password != getpass.getpass("Confirmer : "):
         parser.error("Les mots de passe diffèrent.")
-    set_account(path, args.login, password, args.role, args.groupe)
+    set_account(path, args.login, password, args.role, args.groupe, admin=args.admin)
     print("Compte enregistré.")

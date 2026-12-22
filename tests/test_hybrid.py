@@ -1,16 +1,20 @@
 import hashlib
 import io
 import json
+import os
 import re
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
+from cryptography.fernet import Fernet
 from PIL import Image
 
-from cybersecassist.knowledge.hybrid import CORPUS_COLLECTION, FIGURE_COLLECTION, CorpusIndex, embed_text
+from cybersecassist.knowledge.hybrid import CORPUS_COLLECTION, FIGURE_COLLECTION, CorpusIndex, embed_text, main
+from cybersecassist.security.vault import WrongKeyError, cipher
 
 VOCABULARY = ["ransomware", "phishing", "backup", "isolate", "report", "attachment", "logs", "contain"]
 
@@ -166,6 +170,63 @@ class HybridIndexTests(unittest.TestCase):
                                                            "attack/T1566.001-mitigation-0", "attack/T1566.001-mitigation-1"])
         self.assertIn("guide/g", [r["id"] for r in evidence])
         self.assertLessEqual(sum(r["source_id"] == "attack" for r in evidence), 4)
+
+    def test_comparing_techniques_returns_each_of_them(self):
+        names = ("T1059", "T1078", "T1190", "T1486", "T1566")
+        self.write_source("attack", [chunk("attack", f"{name}-{kind}-{n}", f"{name} {kind} {n}.", section=name, kind=kind,
+                                           attack_id=name) for name in names for kind in ("technique", "mitigation") for n in (0, 1)])
+        self.index.sync()
+        found = lambda question, limit: [r["attack_id"] for r in self.index.search(question, ["all"], limit=limit)["evidence"]]
+        self.assertEqual(found("Difference between T1566 and T1059?", 5), ["T1059", "T1566", "T1059", "T1566"])
+        self.assertEqual(set(found("Compare T1059 T1078 T1190 T1486 T1566", 5)), set(names))
+
+    def test_a_photo_does_not_bring_unrelated_figures_and_exclusions_apply(self):
+        self.write_source("cisa", [chunk("cisa", "a", "Report phishing.", section="Phishing"),
+                                   chunk("cisa", "b", "Phishing: report it to the SOC.", section="Phishing 2")],
+                          chunk("cisa", "logo", "Logo", section="Cover", kind="image", image="logo.png"))
+        self.index.sync()
+        picture = io.BytesIO()
+        Image.new("RGB", (150, 100), "white").save(picture, "PNG")
+        result = self.index.search("Is this phishing?", ["all"], photo=picture.getvalue())
+        self.assertEqual(result["images"], [])
+        result = self.index.search("Is this phishing?", ["all"], exclude=["cisa/a"])
+        self.assertEqual([r["id"] for r in result["evidence"]], ["cisa/b"])
+
+    def test_interrupted_indexing_resumes(self):
+        self.write_source("cisa", [chunk("cisa", f"c{n}", f"Report phishing {n}.") for n in range(40)])
+        encoded, stopped = [], []
+        original = FakeEncoders.hybrid
+
+        def counting(encoders, texts):
+            if encoded and not stopped:
+                stopped.append(True)
+                raise RuntimeError("arrêt")
+            encoded.extend(texts)
+            return original(encoders, texts)
+        with patch.object(FakeEncoders, "hybrid", counting):
+            with self.assertRaises(RuntimeError):
+                self.index.sync()
+            encoded.clear()
+            self.assertEqual(self.index.sync()["cisa"]["status"], "indexed")
+        self.assertEqual(len(encoded), 24)
+        self.assertEqual(self.count(CORPUS_COLLECTION), 40)
+
+    def test_index_from_another_machine_is_reported_then_rebuilt(self):
+        self.write_source("cisa", [chunk("cisa", "a", "Report phishing.")])
+        self.index.sync()
+        self.addCleanup(cipher.cache_clear)
+        with patch.dict(os.environ, {"CYBERSEC_DATA_KEY": Fernet.generate_key().decode()}):
+            cipher.cache_clear()
+            with self.assertRaisesRegex(WrongKeyError, "autre clé"):
+                self.index.search("phishing", ["all"])
+            self.assertEqual(self.index.sync()["cisa"]["status"], "indexed")
+            self.assertEqual(len(self.index.search("phishing", ["all"])["evidence"]), 1)
+            self.assertEqual(self.index.sync()["cisa"]["status"], "up to date")
+
+    def test_command_line_refuses_plain_http_to_a_remote_server(self):
+        with patch.dict(os.environ, {"QDRANT_URL": "http://qdrant.example.com:6333"}), \
+                patch("sys.argv", ["hybrid", "search", "x"]), self.assertRaisesRegex(ValueError, "HTTPS"):
+            main()
 
     def test_embedded_text_carries_title_and_section_once(self):
         self.assertEqual(embed_text(chunk("x", "a", "Body.", section="2. Respond")), "Guide x › 2. Respond\n\nBody.")

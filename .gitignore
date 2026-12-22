@@ -10,3 +10,6 @@ data/
 # Python packaging
 *.egg-info/
 build/
+
+# Interface
+node_modules/

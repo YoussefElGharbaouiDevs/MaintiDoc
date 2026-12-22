@@ -30,7 +30,10 @@ for split in ("test", "validation", "train"):
 only_pending = st.sidebar.toggle("Seulement les triplets non relus", value=True)
 queue = [t for t in triplets if not (only_pending and t["id"] in reviews)]
 # Test et validation d’abord : ce sont eux qui décident du résultat.
-queue.sort(key=lambda t: ({"test": 0, "validation": 1, "train": 2}[t["split"]], t["id"]))
+# Les triplets passés reviennent à la fin de la file.
+skipped = st.session_state.setdefault("skipped", [])
+queue.sort(key=lambda t: (skipped.index(t["id"]) + 1 if t["id"] in skipped else 0,
+                          {"test": 0, "validation": 1, "train": 2}[t["split"]], t["id"]))
 if not queue:
     st.success("Relecture terminée.")
     st.stop()
@@ -62,6 +65,9 @@ if left.button("Accepter", type="primary", use_container_width=True):
 if middle.button("Rejeter", use_container_width=True):
     decision = "reject"
 if right.button("Passer", use_container_width=True):
+    if item["id"] in skipped:
+        skipped.remove(item["id"])
+    skipped.append(item["id"])
     st.rerun()
 if decision:
     if not reviewer.strip():

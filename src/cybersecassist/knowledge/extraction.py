@@ -5,12 +5,12 @@ import re
 import pymupdf
 from PIL import Image
 
-from cybersecassist.settings import TESSDATA_DIR
+from cybersecassist.settings import tessdata_dir
 
 
 def parse_pdf(data: bytes, source: str, ocr: bool = False, language: str = "fra+eng"):
     doc = pymupdf.open(stream=data, filetype='pdf')
-    data_path = TESSDATA_DIR
+    data_path = tessdata_dir()
     tessdata = str(data_path) if all((data_path / f"{lang}.traineddata").is_file()
                                      for lang in language.split("+")) else None
     digest = hashlib.sha256(data).hexdigest()

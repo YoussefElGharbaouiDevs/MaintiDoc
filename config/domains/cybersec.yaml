@@ -1,6 +1,7 @@
 # Domaine actif par défaut : réponse aux incidents de cybersécurité (docs/design.md).
 # Sans section « corpus », l’application cherche dans le corpus ingéré et indexé (corpus/manifest.yaml).
-# Sans section « service », ni outil MCP ni ticket : le service d’incidents arrive en phase 3.
+# La section « service » décrit seulement la démonstration SAN. Les outils et tickets d’incident de ce domaine sont
+# dans services/incidents/ et passent par l’API web.
 # La démonstration SAN reste disponible : CYBERSEC_DOMAIN=config/domains/san_demo.yaml
 name: CyberSecAssist
 page_title: "CyberSecAssist"
@@ -15,7 +16,9 @@ ui:
   clarification: "Pouvez-vous préciser le type d’incident, le système concerné ou ce que vous avez observé ?"
 
 prompts:
+  visual_analysis: visual_analysis_v1
   intent: intent_v1
-  answer: answer_cybersec_v1
+  triage: triage_v1
+  answer: answer_cybersec_v2
   evidence_check: evidence_check_v1
   boundary: boundary_v1

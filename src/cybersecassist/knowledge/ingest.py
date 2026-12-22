@@ -18,7 +18,7 @@ from PIL import Image
 from cybersecassist.knowledge.corpus import load_manifest, manifest_entry
 from cybersecassist.settings import corpus_dir, data_dir
 
-INGEST_VERSION = "i1"  # À incrémenter quand le découpage ou les métadonnées changent.
+INGEST_VERSION = "i2"  # À incrémenter quand le découpage ou les métadonnées changent.
 CHUNK_CHARS = 1200
 MIN_IMAGE = (120, 85)
 DEFAULT_GROUPS = ["all"]  # Corpus public : visible par tous les groupes.
@@ -104,12 +104,14 @@ def _page_tables(page):
     found = []
     try:
         for table in page.find_tables().tables:
-            rows = [[re.sub(r"\s+", " ", str(cell or "")).strip() for cell in row] for row in table.extract()]
-            rows = [row for row in rows if any(row)]
             box = pymupdf.Rect(table.bbox)
+            cells = [[re.sub(r"\s+", " ", str(cell or "")).strip() for cell in row] for row in table.extract()]
+            bottoms = [row.bbox[3] for row in table.rows] if len(table.rows) == len(cells) else [box.y0 + 1] * len(cells)
+            rows = [row for row in cells if any(row)]
+            ends = [bottom - 2 for bottom, row in zip(bottoms, cells) if any(row)]
             band = page.rect.height * 0.08
             if rows and not (box.y1 <= page.rect.y0 + band or box.y0 >= page.rect.y1 - band):
-                found.append((box, rows))
+                found.append((box, rows, ends))
     except Exception:
         pass  # Le détecteur de tableaux échoue sur certaines pages ; le texte reste indexé.
     return found
@@ -122,17 +124,18 @@ class _Rows:
     def __init__(self):
         self.header, self.rows = None, []
 
-    def table(self, rows, page, section):
+    def table(self, rows, page, sections):
+        """sections : une par ligne, selon la position de la ligne sous les titres de la page."""
         first = rows[0]
         if self.header and len(first) == len(self.header) and first == self.header:
-            rows = rows[1:]
+            rows, sections = rows[1:], sections[1:]
         elif self.header and len(first) == len(self.header) and not first[0]:
             pass  # Suite du tableau de la page précédente, sans en-tête répété.
         elif len(rows) >= 2:
-            self.header, rows = first, rows[1:]
+            self.header, rows, sections = first, rows[1:], sections[1:]
         else:
             self.header = None
-        for row in rows:
+        for row, section in zip(rows, sections):
             continuation = self.rows and self.header and len(row) == len(self.header) and not row[0] \
                 and self.rows[-1]["cells"] is not None and len(self.rows[-1]["cells"]) == len(row)
             if continuation:
@@ -142,10 +145,18 @@ class _Rows:
                 self.rows.append({"cells": row, "header": self.header, "page": page, "section": section})
 
 
+def _heading_top(page, title):
+    """Position d’un titre du sommaire absent des blocs de texte, par exemple placé dans une ligne de tableau."""
+    found = page.search_for(title)
+    return found[0].y0 if found else None
+
+
 def load_pdf(path, entry, item, images_dir):
     data = Path(path).read_bytes()
     doc = pymupdf.open(stream=data, filetype="pdf")
     meta = base_metadata(entry, item)
+    # Plusieurs PDF dans une source : le nom du fichier distingue des passages qui auraient le même numéro.
+    prefix = f"{entry['id']}/" + (f"{Path(item['path']).stem}-" if item.get("several") else "")
     boilerplate = _boilerplate(doc)
     toc = doc.get_toc()
     headings = defaultdict(list)  # Un même titre peut exister à plusieurs niveaux : on garde le couple.
@@ -161,25 +172,31 @@ def load_pdf(path, entry, item, images_dir):
         if paragraphs:
             first_page = paragraphs[0][0]
             for text in pack([text for _, text in paragraphs]):
-                chunks.append({**meta, "id": f"{entry['id']}/p{first_page:03d}-t{len(chunks):04d}", "type": "texte",
+                chunks.append({**meta, "id": f"{prefix}p{first_page:03d}-t{len(chunks):04d}", "type": "texte",
                                "page": first_page, "section": current_section(), "text": text})
             paragraphs.clear()
 
-    def enter(heading):
+    def enter(heading, top=None):
         level, title = heading
         flush()
         del section_path[level - 1:]
         section_path.append(title)
+        timeline.append((timeline[-1][0] if top is None else top, current_section()))
+
+    def section_at(y):
+        """Section d’un tableau ou d’une figure : le dernier titre situé au-dessus, pas le dernier de la page."""
+        return [section for top, section in sorted(timeline, key=lambda pair: pair[0]) if top <= y][-1]
 
     for page_index, page in enumerate(doc):
         number = page_index + 1
+        timeline = [(float("-inf"), current_section())]
         tables = _page_tables(page)
         pending = list(headings.get(number, []))
         for x0, y0, x1, y1, text, _, block_type in page.get_text("blocks", sort=True):
             if block_type != 0:
                 continue
             box = pymupdf.Rect(x0, y0, x1, y1)
-            if any((box & rect).get_area() > 0.5 * box.get_area() for rect, _ in tables if box.intersects(rect)):
+            if any((box & rect).get_area() > 0.5 * box.get_area() for rect, *_ in tables if box.intersects(rect)):
                 continue
             lines = [line.strip() for line in text.splitlines()
                      if line.strip() and _footer_key(line) not in boilerplate and not line.strip().isdigit()]
@@ -190,18 +207,18 @@ def load_pdf(path, entry, item, images_dir):
             if match:
                 index = pending.index(match)
                 for skipped in pending[:index]:  # Titres précédents non retrouvés : on garde l’ordre du sommaire.
-                    enter(skipped)
+                    enter(skipped, _heading_top(page, skipped[1]))
                 del pending[:index + 1]
-                enter(match)
+                enter(match, y0)
                 title = match[1]
                 block = block[len(title):].strip() if block.lower().startswith(title.lower()) else ""
                 if not block:
                     continue
             paragraphs.append((number, block))
         for heading in pending:  # Titre absent des blocs : la section change quand même.
-            enter(heading)
-        for _, rows in tables:
-            table_rows.table(rows, number, current_section())
+            enter(heading, _heading_top(page, heading[1]))
+        for _, rows, ends in tables:
+            table_rows.table(rows, number, [section_at(end) for end in ends])
         captions = re.findall(r"^\s*((?:Figure|Fig\.)\s*\d+[.:]?[^\n]*)", page.get_text(), re.MULTILINE)
         page_images = []
         for image_index, info in enumerate(page.get_images(full=True), 1):
@@ -214,13 +231,15 @@ def load_pdf(path, entry, item, images_dir):
                 continue
             if picture.width < MIN_IMAGE[0] or picture.height < MIN_IMAGE[1]:
                 continue
-            identifier = f"{entry['id']}/p{number:03d}-img{image_index:02d}"
+            identifier = f"{prefix}p{number:03d}-img{image_index:02d}"
             target = Path(images_dir) / (identifier.split("/", 1)[1] + ".png")
+            placed = page.get_image_rects(info[0])
+            section = section_at(placed[0].y0) if placed else current_section()
             target.parent.mkdir(parents=True, exist_ok=True)
             picture.save(target, format="PNG")
             page_images.append({**meta, "id": identifier, "type": "image", "page": number,
-                                "section": current_section(), "image": target.name,
-                                "width": picture.width, "height": picture.height, "text": current_section()})
+                                "section": section, "image": target.name,
+                                "width": picture.width, "height": picture.height, "text": section})
         if len(page_images) == len(captions) == 1:
             page_images[0]["text"] = captions[0].strip()
         chunks.extend(page_images)
@@ -229,7 +248,7 @@ def load_pdf(path, entry, item, images_dir):
         header, cells = row["header"], row["cells"]
         text = row_text(header, cells) if header else " | ".join(cell for cell in cells if cell)
         if text:
-            chunks.append({**meta, "id": f"{entry['id']}/p{row['page']:03d}-r{index:04d}", "type": "tableau",
+            chunks.append({**meta, "id": f"{prefix}p{row['page']:03d}-r{index:04d}", "type": "tableau",
                            "page": row["page"], "section": row["section"], "text": text})
     doc.close()
     return chunks
@@ -269,7 +288,7 @@ def load_markdown(path, entry, item, images_dir=None):
     meta = base_metadata(entry, item)
     document = Path(item["path"]).stem
     section_path, chunks, paragraphs, table = [], [], [], []
-    current = []
+    current, fenced = [], False
 
     def section():
         return " › ".join(section_path) if section_path else document
@@ -297,6 +316,13 @@ def load_markdown(path, entry, item, images_dir=None):
 
     for raw in html_tables(Path(path).read_text(encoding="utf-8")).splitlines():
         line = raw.rstrip()
+        if line.lstrip().startswith(("```", "~~~")) or fenced:  # Code : ni titre, ni tableau, ni balise à retirer.
+            flush_table()
+            if line.lstrip().startswith(("```", "~~~")):
+                fenced = not fenced
+            if line.strip():
+                current.append(line.strip())
+            continue
         heading = re.match(r"^(#{1,6})\s+(.*)$", line)
         if line.lstrip().startswith("|"):
             flush_text()
@@ -361,6 +387,20 @@ def load_stix(path, entry, item, images_dir=None):
             parents[source["id"]] = target
     chunks = []
 
+    def detection_lines(strategy):
+        """Nom de la stratégie, puis une ligne par analyse : plateforme, comportement à repérer, journaux utiles."""
+        lines = [f"{_attack_id(strategy)[0]} {strategy['name']}"]
+        for reference in strategy.get("x_mitre_analytic_refs", []):
+            analytic = by_id.get(reference)
+            if not analytic or not _active(analytic):
+                continue
+            logs = list(dict.fromkeys(f"{log['name']} ({log['channel']})" if log.get("channel") else log["name"]
+                                      for log in analytic.get("x_mitre_log_source_references", []) if log.get("name")))
+            lines.append(f"{_attack_id(analytic)[0]} [{', '.join(analytic.get('x_mitre_platforms', [])) or 'any platform'}] "
+                         f"{' '.join(clean_stix(analytic.get('description')).split())}"
+                         + (f" Logs: {'; '.join(logs)}." if logs else ""))
+        return lines
+
     def add(identifier, kind, section, text, url, **extra):
         for index, part in enumerate(pack(re.split(r"\n+", text))):
             if index:
@@ -386,9 +426,9 @@ def load_stix(path, entry, item, images_dir=None):
             lines.append(f"{_attack_id(mitigation)[0]} {mitigation['name']}: {how or clean_stix(mitigation.get('description'))}")
         if lines:
             add(attack_id, "mitigation", section, f"Mitigations for {attack_id} {name}:\n" + "\n".join(lines), url, **extra)
-        strategies = [f"{_attack_id(d)[0]} {d['name']}" for d in detections.get(stix_id, [])]
+        strategies = [line for d in detections.get(stix_id, []) for line in detection_lines(d)]
         if strategies:
-            add(attack_id, "detection", section, f"Detection strategies for {attack_id} {name}: " + "; ".join(strategies),
+            add(attack_id, "detection", section, f"Detection strategies for {attack_id} {name}:\n" + "\n".join(strategies),
                 url, **extra)
     for mitigation in objects:
         if mitigation["type"] == "course-of-action" and _active(mitigation):
@@ -428,12 +468,15 @@ def ingest(data, root=None, output=None, only=None, force=False):
             continue
         staging = output / f".{entry['id']}.tmp"
         shutil.rmtree(staging, ignore_errors=True)
-        chunks = []
+        chunks, pdfs = [], sum(item["path"].lower().endswith(".pdf") for item in files)
         for item in files:
             loader = LOADERS.get(Path(item["path"]).suffix.lower())
             if loader is None:
                 raise ValueError(f"Aucun chargeur pour {item['path']}")
-            chunks.extend(loader(root / item["path"], entry, item, staging / "images"))
+            chunks.extend(loader(root / item["path"], entry, {**item, "several": pdfs > 1}, staging / "images"))
+        repeated = [name for name, count in Counter(chunk["id"] for chunk in chunks).items() if count > 1]
+        if repeated:
+            raise ValueError(f"Identifiants de passage répétés dans {entry['id']} : {repeated[:3]}")
         staging.mkdir(parents=True, exist_ok=True)
         with open(staging / "chunks.jsonl", "w", encoding="utf-8") as out:
             for chunk in chunks:

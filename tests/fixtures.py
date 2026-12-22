@@ -43,7 +43,7 @@ class FixtureModels:
 
 
 def fixture_graph(model, tool):
-    def search(question, attempt):
+    def search(question, attempt, **options):
         return {"pages": [{"page": 5}], "images": [], "evidence": [
             {"id": "table", "document": "SAN-MAN-001", "page": 5, "text": "AL-01 : chemin FC dégradé"}]}
     return build_graph(search, model, tool)

@@ -12,6 +12,24 @@ from cybersecassist.agent.schemas import Answer, Plan, State
 from cybersecassist.domain import load_domain
 
 
+# Termes anglais ajoutés à la recherche : les guides sont en anglais et la question peut être très courte.
+CATEGORY_TERMS = {
+    "phishing": "phishing email reporting and response", "account_compromise": "compromised account credentials",
+    "malware": "malware infection", "ransomware": "ransomware response", "suspicious_login": "suspicious login valid accounts",
+    "vulnerability_exposure": "vulnerability response patching", "data_leak": "data exfiltration breach",
+    "denial_of_service": "denial of service", "policy_violation": "security policy", "other_unclear": ""}
+UNKNOWN = {"incident": False, "category": "other_unclear", "impact": "none_observed", "scope": "one_user"}
+OUT_OF_TIME = "Temps de calcul épuisé pendant le second essai."
+
+
+def search_text(state, context=""):
+    """Question, complétée par la lecture de la capture : sans elle, « est-ce du phishing ? » ne cherche rien d’utile."""
+    observation = state.get("observation") or {}
+    parts = [state["question"], observation.get("summary", ""), observation.get("visible_text", "")[:400], context,
+             CATEGORY_TERMS.get((state.get("triage") or {}).get("category"), "") if state.get("incident") or context else ""]
+    return "\n".join(part for part in parts if part.strip())
+
+
 def citation_issue(answer, evidence):
     allowed = {r["id"] for r in evidence}
     if answer["status"] == "answered" and not answer["citations"]:
@@ -45,14 +63,35 @@ def table_definition(question, evidence, document_context=""):
     return {"status": "answered", "answer": row["text"], "citations": [row["id"]], "uncertainties": []}
 
 
-def build_graph(search, model, tool, *, allow_reads=True, allow_ticket=True):
-    service, detects_incidents = load_domain().service, bool(load_domain().prompts.intent)
+def build_graph(search, model, tool, *, allow_reads=True, allow_ticket=True, reader=None, planned=(), triage=False, context=""):
+    """reader et planned : lectures MCP déjà choisies par règles, exécutées en une session (service d’incidents).
+    triage : catégorie, impact et étendue en plus de la détection d’incident. context : résumé de l’envoi analysé."""
+    service, prompts = load_domain().service, load_domain().prompts
+
+    def observe(state):
+        if not prompts.visual_analysis or not state.get("has_photo"):
+            return {"observation": {}}
+        try:
+            return {"observation": model.observe().model_dump()}
+        except ValidationError:
+            return {"observation": {}}
 
     def intent(state):
-        if not detects_incidents:
+        if triage and prompts.triage:
+            seen = state["observation"]
+            described = [state["question"], context, seen.get("summary", ""), seen.get("visible_text", "")[:600]]
+            try:
+                result = model.triage("\n".join(filter(None, described))).model_dump()
+            except ValidationError:
+                result = dict(UNKNOWN)
+            return {"incident": result["incident"], "triage": result}
+        if not prompts.intent:
             return {"incident": False}
+        if "incident" in state:  # Déjà reconnu par l’aperçu.
+            return {"incident": state["incident"]}
+        summary = state["observation"].get("summary")
         try:
-            return {"incident": model.intent(state["question"]).incident}
+            return {"incident": model.intent(state["question"] + (f"\nCapture jointe : {summary}" if summary else "")).incident}
         except ValidationError:
             return {"incident": False}
 
@@ -70,6 +109,11 @@ def build_graph(search, model, tool, *, allow_reads=True, allow_ticket=True):
 
     def read(state):
         records = []
+        for (name, arguments), result in zip(planned, reader(list(planned)) if planned else []):
+            records.append({"id": f"OUTIL-{name}", "type": "mcp", "title": name, "section": json.dumps(arguments, ensure_ascii=False),
+                            "text": json.dumps(result, ensure_ascii=False)[:6000]})
+        if records:
+            return {"records": records}
         for name in dict.fromkeys(state.get("reads", [])):
             if name not in service.reads:
                 raise ValueError("Consultation inconnue.")
@@ -80,39 +124,58 @@ def build_graph(search, model, tool, *, allow_reads=True, allow_ticket=True):
     def retrieve(state):
         attempt = state.get("attempt", 0) + 1
         options = {"incident": True} if state.get("incident") else {}
-        return {"attempt": attempt, "search": search(state["question"], attempt, **options)}
+        if state.get("excluded"):
+            options["exclude"] = state["excluded"]
+        return {"attempt": attempt, "search": search(search_text(state, context), attempt, **options)}
 
     def generate(state):
         if not sources(state):
-            return {"answer": clarify("Aucune preuve disponible.")}
+            return {"answer": clarify("Aucune preuve disponible."), "invalid": False}
         if not state.get("has_photo"):
             definition = table_definition(state["question"], sources(state), state.get("document_context", ""))
             if definition:
-                return {"answer": definition}
+                return {"answer": definition, "invalid": False}
         try:
-            return {"answer": Answer.model_validate(model.answer(state)).model_dump()}
+            return {"answer": Answer.model_validate(model.answer(state)).model_dump(), "invalid": False}
         except ValidationError:
-            return {"answer": clarify("La sortie structurée du modèle est invalide.")}
+            reason = "La sortie structurée du modèle est invalide."
+            return {"answer": clarify(reason), "invalid": True, "feedback": reason + " Réponds plus brièvement."}
+        except TimeoutError:
+            if state["attempt"] < 2:
+                raise
+            return {"answer": clarify(OUT_OF_TIME), "invalid": False}
 
     def verify(state):
         answer = state["answer"]
         issue = citation_issue(answer, sources(state))
         if issue or answer["status"] != "answered":
-            return {"supported": False, "reason": issue or "Précision demandée par le modèle."}
+            reason = issue or "Précision demandée par le modèle."
+            if state.get("invalid"):
+                reason = "La sortie structurée du modèle est invalide."
+            return {"supported": False, "reason": reason, **({"feedback": issue} if issue else {})}
         if not state.get("has_photo") and answer == table_definition(
                 state["question"], sources(state), state.get("document_context", "")):
             return {"supported": True, "reason": "Définition reproduite à l’identique depuis la ligne de tableau citée."}
         try:
             verdict = model.verify(state)
         except ValidationError:
-            return {"supported": False, "reason": "La vérification du modèle est inexploitable."}
+            reason = "La vérification du modèle est inexploitable."
+            return {"supported": False, "reason": reason, "feedback": reason}
+        except TimeoutError:
+            if state["attempt"] < 2:
+                raise
+            return {"supported": False, "reason": OUT_OF_TIME}
         kept = [ref for ref in dict.fromkeys(answer["citations"]) if ref in verdict.supporting_citations]
-        return {"supported": verdict.supported and bool(kept), "reason": verdict.reason,
-                "answer": {**answer, "citations": kept}}
+        supported = verdict.supported and bool(kept)
+        return {"supported": supported, "reason": verdict.reason, "answer": {**answer, "citations": kept},
+                **({} if supported else {"feedback": verdict.reason,
+                                         "excluded": [ref for ref in answer["citations"] if ref not in kept]})}
 
     def route(state):
         if state["supported"]:
             return "draft" if state.get("want_ticket") else END
+        if state.get("invalid") and state["attempt"] < 2:
+            return "retrieve"
         if state["answer"]["status"] == "needs_clarification" and not citation_issue(state["answer"], sources(state)):
             return END
         return "retrieve" if state["attempt"] < 2 else "clarification"
@@ -132,11 +195,11 @@ def build_graph(search, model, tool, *, allow_reads=True, allow_ticket=True):
         return {"ticket": tool(service.create, {**state["draft"], "approval_token": token})}
 
     graph = StateGraph(State)
-    for name, node in [("intent", intent), ("plan", plan), ("read", read), ("retrieve", retrieve), ("generate", generate), ("verify", verify),
+    for name, node in [("observe", observe), ("intent", intent), ("plan", plan), ("read", read), ("retrieve", retrieve), ("generate", generate), ("verify", verify),
                        ("draft", draft), ("approval", approval),
                        ("clarification", lambda s: {"answer": clarify(s["reason"])})]:
         graph.add_node(name, node)
-    for start, end in [(START, "intent"), ("intent", "plan"), ("plan", "read"), ("read", "retrieve"), ("retrieve", "generate"), ("generate", "verify"),
+    for start, end in [(START, "observe"), ("observe", "intent"), ("intent", "plan"), ("plan", "read"), ("read", "retrieve"), ("retrieve", "generate"), ("generate", "verify"),
                        ("draft", "approval"), ("approval", END), ("clarification", END)]:
         graph.add_edge(start, end)
     graph.add_conditional_edges("verify", route, ["retrieve", "draft", "clarification", END])

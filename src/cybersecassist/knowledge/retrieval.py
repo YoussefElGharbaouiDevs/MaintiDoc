@@ -5,8 +5,8 @@ import json
 import gc
 import os
 from pathlib import Path
-from cybersecassist.security.vault import seal, unseal
-from cybersecassist.settings import reranker_name
+from cybersecassist.security.vault import WrongKeyError, seal, unseal
+from cybersecassist.settings import reranker_name, use_local_models
 import re
 import threading
 import uuid
@@ -32,6 +32,7 @@ class Encoders:
 
     def load(self, name, rerank=False):
         if self.name != name:
+            use_local_models()
             from sentence_transformers import CrossEncoder, SentenceTransformer
             self.release()
             loader = CrossEncoder if rerank else SentenceTransformer
@@ -125,7 +126,12 @@ class SearchIndex:
             return
         exists = self.db.collection_exists(collection)
         if exists and self.db.count(collection, count_filter=version_filter(version)).count == len(records):
-            return
+            points, _ = self.db.scroll(collection, scroll_filter=version_filter(version), limit=1, with_payload=True)
+            try:
+                [unseal(self.directory, p.payload["record"], legacy=False) for p in points]
+                return
+            except WrongKeyError:
+                pass  # Index copié depuis une autre machine : réécrit avec la clé active.
         encoder = self.models.visual if visual else self.models.text
         for offset in range(0, len(records), 12):
             batch = records[offset:offset+12]
@@ -154,13 +160,13 @@ class SearchIndex:
                                     limit=limit, with_payload=True).points
         return [json.loads(unseal(self.directory, h.payload["record"], legacy=False)) for h in hits]
 
-    def search(self, version, question, visual_query, photo, images, page_limit, image_limit, attempt=1):
+    def search(self, version, question, visual_query, photo, images, page_limit, image_limit, attempt=1, exclude=()):
         limit = 10 * attempt
         with self.lock:
             texts = []
             if self.db.collection_exists(TEXT_COLLECTION):
                 vector = self.models.text.encode([question], normalize_embeddings=True)[0]
-                texts = self._hits(TEXT_COLLECTION, vector, version, limit)
+                texts = [r for r in self._hits(TEXT_COLLECTION, vector, version, limit) if r["id"] not in exclude]
             if texts:
                 scores = self.models.reranker.predict([(question, r["text"]) for r in texts])
                 texts = [r for _, r in sorted(zip(scores, texts), key=lambda pair: -float(pair[0]))]

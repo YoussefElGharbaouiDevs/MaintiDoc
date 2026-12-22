@@ -45,6 +45,13 @@ class SignupTests(SanCase):
         with self.assertRaises(PermissionError):
             signup.pending_requests(self.db, manager)
 
+    def test_server_install_gets_its_administrator_from_the_command_line(self):
+        self.assertFalse(signup.register(self.db, "distant", self.pw, local_setup=False))
+        set_account(self.db, "chef", self.pw, "analyst", "soc", admin=True)
+        token = login_user(self.db, "chef", self.pw)
+        self.assertEqual(signup.installation(self.db), "configured")
+        self.assertEqual([r["login"] for r in signup.pending_requests(self.db, token)], ["distant"])
+
     def test_existing_operator_can_activate_and_decline(self):
         set_account(self.db, "ancien", self.pw, "employee", "atelier")
         token = login_user(self.db, "ancien", self.pw)
