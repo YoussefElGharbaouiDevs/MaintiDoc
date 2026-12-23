@@ -26,7 +26,7 @@ from cybersecassist.security import signup
 from cybersecassist.security.accounts import ANALYST, ROLES, authorize, login_user, logout
 from cybersecassist.security.vault import cipher
 from cybersecassist.services.incidents import store as incidents
-from cybersecassist.settings import BASE_RERANKER, data_dir, env, model_name, qdrant_url, reranker_label
+from cybersecassist.settings import BASE_RERANKER, active_model_label, data_dir, env, llm_provider, qdrant_url, reranker_label
 from cybersecassist.threat import snapshots
 
 COOKIE = "cybersecassist_session"
@@ -306,8 +306,8 @@ def create_app(search=None, assistant=None, whatsapp_transport=None):
 
     @app.get("/api/status")
     def status(who=Depends(session)):
-        return {"model": model_name(), "reranker": reranker_label(), "reranker_is_original": reranker_label() == BASE_RERANKER,
-                "feeds": snapshots.status()}
+        return {"model": active_model_label(), "provider": llm_provider(), "reranker": reranker_label(),
+                "reranker_is_original": reranker_label() == BASE_RERANKER, "feeds": snapshots.status()}
 
     @app.get("/api/health")
     def health():

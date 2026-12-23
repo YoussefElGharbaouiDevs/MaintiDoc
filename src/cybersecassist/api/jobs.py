@@ -14,12 +14,19 @@ def explain(exc):
     if isinstance(exc, TimeoutError):
         return "Le délai de calcul est dépassé. Réessayez avec une question plus courte ou sans capture."
     if isinstance(exc, ConnectionError) or type(exc).__module__.startswith(("httpx", "httpcore")):
+        if _provider() in ("gemini", "groq"):
+            return "L’API du modèle ne répond pas. Vérifiez votre connexion et vos clés API."
         return "Le modèle local ne répond pas. Vérifiez qu’Ollama est démarré."
     if type(exc).__module__.startswith("ollama"):
         return "Le modèle local n’est pas disponible. Installez-le avec : ollama pull " + _model()
     if isinstance(exc, EXPLAINED):
         return str(exc)[:300] or "Traitement impossible."
     return "Erreur interne pendant le traitement."
+
+
+def _provider():
+    from cybersecassist.settings import llm_provider
+    return llm_provider()
 
 
 def _model():

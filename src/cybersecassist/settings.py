@@ -14,6 +14,10 @@ CORPUS_MANIFEST = _ASSETS / "corpus" / "manifest.yaml"
 DEFAULT_DOMAIN_FILE = CONFIG_DIR / "domains" / "cybersec.yaml"
 PREFIX, LEGACY_PREFIX = "CYBERSEC_", "MAINTIDOC_"
 DEFAULT_MODEL = "qwen3.5:4b"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_GROQ_MODEL = "qwen/qwen3.8-27b"
+DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+DEFAULT_GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 BASE_RERANKER = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
 FINETUNED_RERANKER = "reranker-rr1-20261219T165929Z"  # Dossier de data/models/ retenu après évaluation (§12).
 DEFAULT_OLLAMA_HOST = "http://127.0.0.1:11434"
@@ -47,6 +51,53 @@ def tessdata_dir():
 
 def model_name():
     return env("MODEL", DEFAULT_MODEL)
+
+
+def gemini_api_key():
+    return os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or ""
+
+
+def groq_api_key():
+    return os.getenv("GROQ_API_KEY") or ""
+
+
+def gemini_model():
+    return env("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
+
+
+def groq_model():
+    return env("GROQ_MODEL", DEFAULT_GROQ_MODEL)
+
+
+def gemini_base_url():
+    return env("GEMINI_BASE_URL", DEFAULT_GEMINI_BASE_URL).rstrip("/")
+
+
+def groq_base_url():
+    return env("GROQ_BASE_URL", DEFAULT_GROQ_BASE_URL).rstrip("/")
+
+
+def llm_provider():
+    """Fournisseur LLM : CYBERSEC_LLM_PROVIDER, sinon gemini si clé présente, sinon groq, sinon ollama."""
+    explicit = (env("LLM_PROVIDER", "") or "").strip().lower()
+    if explicit in {"gemini", "groq", "ollama"}:
+        return explicit
+    if gemini_api_key():
+        return "gemini"
+    if groq_api_key():
+        return "groq"
+    return "ollama"
+
+
+def active_model_label():
+    """Nom affiché dans /api/status et enregistré avec chaque réponse."""
+    provider = llm_provider()
+    if provider == "gemini":
+        fallbacks = [groq_model(), model_name()] if groq_api_key() else [model_name()]
+        return f"{gemini_model()} (repli : {', '.join(fallbacks)})"
+    if provider == "groq":
+        return f"{groq_model()} (repli : {model_name()})"
+    return model_name()
 
 
 def reranker_name():

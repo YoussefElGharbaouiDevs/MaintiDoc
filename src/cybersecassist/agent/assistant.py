@@ -5,12 +5,12 @@ import time
 from langsmith import tracing_context
 
 from cybersecassist.agent.graph import UNKNOWN, build_graph
-from cybersecassist.agent.model import LocalModel, sources
+from cybersecassist.agent.model import model_class, sources
 from cybersecassist.analysis import submission
 from cybersecassist.analysis.severity import CATEGORIES, propose
 from cybersecassist.security.accounts import ANALYST, authorize
 from cybersecassist.services.mcp import INCIDENTS, call_tools
-from cybersecassist.settings import model_name
+from cybersecassist.settings import active_model_label
 
 STAGES = {"observe": "Tri de la demande", "intent": "Consultation des outils", "read": "Recherche dans les guides",
           "retrieve": "Rédaction de la réponse", "generate": "Vérification des sources"}
@@ -34,7 +34,7 @@ def _tidy(answer, citations):
 class Assistant:
     """search(question, groups, **options) : recherche du corpus. model : fabrique compatible avec LocalModel."""
 
-    def __init__(self, path, search, model=LocalModel, tools=call_tools):
+    def __init__(self, path, search, model=None, tools=call_tools):
         self.path, self.search, self.model, self.tools = path, search, model, tools
 
     def answer(self, actor, question, email=None, photo=None, on_stage=lambda stage: None):
@@ -57,7 +57,8 @@ class Assistant:
             facts.update({name: result for (name, _), result in zip(calls, results)})
             return results
 
-        model = self.model(model_name(), CONTEXT, photo, check)
+        factory = self.model or model_class()
+        model = factory(active_model_label(), CONTEXT, photo, check)
         graph = build_graph(search, model, None, reader=reader, planned=planned, triage=True, context=submission.summary(analysis))
         state = {"question": analysis["asked"], "has_photo": bool(photo)}
         evidence = submission.record(analysis)
