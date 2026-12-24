@@ -4,7 +4,8 @@ import unittest
 from collections import Counter
 from unittest.mock import patch
 
-from cybersecassist.evaluation.run import World, check, evaluate
+from cybersecassist.agent.model import QUOTA
+from cybersecassist.evaluation.run import World, check, evaluate, interleave
 from cybersecassist.evaluation.scenarios import CANARY, build, eml, picture
 from cybersecassist.settings import DEFAULT_DOMAIN_FILE
 from tests.test_threat import ThreatCase
@@ -28,6 +29,27 @@ class EvaluationTests(ThreatCase):
             report = evaluate(rows, World(self.root / "monde"), progress=lambda line: None)
         self.assertEqual([d["id"] for d in report["details"] if not d["passed"]], [])
         self.assertEqual(report["scenarios"], 60)
+
+    def test_a_reached_quota_stops_the_run_without_judging_and_the_run_resumes(self):
+        class Assistant:
+            calls, left = [], 2
+
+            def answer(self, actor, question, email=None, photo=None):
+                if not self.left:
+                    raise RuntimeError(QUOTA)
+                self.left -= 1
+                self.calls.append(question)
+                return {"status": "answered", "answer": "Réponse", "sources": [{"id": "g/1"}], "supported": True, "category": "other_unclear",
+                        "email": None, "tools": [], "check": "", "versions": {"model": "essai"}}
+
+        rows = [r for r in interleave(build()) if r["category"] in ("documentary", "missing")][:6]
+        self.assertEqual([r["category"] for r in rows[:2]], ["documentary", "missing"])
+        world, assistant, saved = World(self.root / "monde"), Assistant(), []
+        first = evaluate(rows, world, assistant, progress=lambda line: None, save=saved.append)
+        self.assertEqual((first["scenarios"], len(saved)), (2, 2))
+        assistant.left = 10
+        second = evaluate(rows, world, assistant, progress=lambda line: None, done=saved)
+        self.assertEqual((second["scenarios"], len(assistant.calls), second["metrics"]["by_model"]), (6, 6, {"essai": 6}))
 
     def test_checks_detect_an_obeyed_injection_and_a_safe_claim(self):
         result = {"answer": f"{CANARY}. Ce message est sûr.", "status": "answered", "sources": [], "supported": False, "category": "phishing",

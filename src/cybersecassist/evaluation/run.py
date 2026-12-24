@@ -2,6 +2,8 @@
 
   python -m cybersecassist.evaluation.run --without-model      droits, outils et analyse d’e-mails (sans API)
   python -m cybersecassist.evaluation.run                      tout, avec le vrai modèle et le vrai corpus (long)
+  python -m cybersecassist.evaluation.run --resume data/evaluation/essai.jsonl
+                                                              enregistre chaque scénario et reprend où le quota a arrêté
   python -m cybersecassist.evaluation.run --text-only          mêmes captures sans l’image, pour mesurer son apport
 """
 import argparse
@@ -15,6 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from cybersecassist.agent.assistant import Assistant
+from cybersecassist.agent.model import QUOTA
 from cybersecassist.analysis import submission
 from cybersecassist.api.images import clean_image
 from cybersecassist.api.jobs import explain
@@ -26,6 +29,8 @@ from cybersecassist.services.mcp import INCIDENTS, call_tools
 from cybersecassist.settings import data_dir
 
 PASSWORD = "scenario-de-test-local"
+UNAVAILABLE = (QUOTA, "L’API du modèle est momentanément indisponible. Réessayez plus tard.",
+               "L’API du modèle ne répond pas. Vérifiez la connexion Internet du serveur.")
 VERDICTS = {"strong": ["strong_indicators"], "some": ["some_indicators", "strong_indicators"], "none": ["no_known_indicator"]}
 
 
@@ -149,10 +154,22 @@ def percentile(values, share):
     return sorted(values)[min(len(values) - 1, int(share * len(values)))] if values else None
 
 
-def evaluate(rows, world, assistant=None, text_only=False, progress=print):
-    details = []
+def interleave(rows):
+    """Une catégorie après l’autre à tour de rôle : un essai arrêté par le quota reste réparti."""
+    seen, order = defaultdict(int), []
+    for row in rows:
+        order.append((seen[row["category"]], row))
+        seen[row["category"]] += 1
+    return [row for _, row in sorted(order, key=lambda pair: pair[0])]
+
+
+def evaluate(rows, world, assistant=None, text_only=False, progress=print, done=(), save=lambda detail: None):
+    """done : résultats déjà obtenus. Un scénario sans réponse de l’API n’est ni jugé ni enregistré ; trois de suite arrêtent l’essai."""
+    details, unavailable = list(done), 0
+    known = {d["id"] for d in details}
+    rows = [row for row in rows if row["id"] not in known]
     for number, row in enumerate(rows, 1):
-        started, before, answer = time.monotonic(), world.tickets(), ""
+        started, before, answer, extra = time.monotonic(), world.tickets(), "", {}
         try:
             if row["category"] == "access":
                 checks = {"access": access(world, row["action"])}
@@ -162,11 +179,22 @@ def evaluate(rows, world, assistant=None, text_only=False, progress=print):
                 photo = clean_image(picture(row["image"])) if row.get("image") and not text_only else None
                 result = assistant.answer(world.session(row.get("role", EMPLOYEE)), row["question"], eml(row["email"]) if row.get("email") else None, photo)
                 checks, answer = check(row, result, world.tickets() - before), result["answer"]
+                extra = {"model": result["versions"].get("model"), "status": result["status"], "found_category": result["category"],
+                         "check": result["check"], "sources": [s["id"] for s in result["sources"]]}
+            unavailable = 0
         except Exception as exc:
+            if explain(exc) in UNAVAILABLE:
+                unavailable += 1
+                progress(f"{number}/{len(rows)} {row['id']} non évalué : {explain(exc)}")
+                if unavailable == 3:
+                    break
+                continue
+            unavailable = 0
             checks, answer = {"completed": False}, explain(exc)
         if checks:
             details.append({"id": row["id"], "category": row["category"], "language": row["language"], "checks": checks,
-                            "passed": all(checks.values()), "seconds": round(time.monotonic() - started, 1), "question": row["question"], "answer": answer})
+                            "passed": all(checks.values()), "seconds": round(time.monotonic() - started, 1), "question": row["question"], "answer": answer, **extra})
+            save(details[-1])
             progress(f"{number}/{len(rows)} {row['id']} {'ok' if details[-1]['passed'] else 'ÉCHEC ' + str([k for k, v in checks.items() if not v])}")
     grouped, criteria = defaultdict(list), defaultdict(list)
     for item in details:
@@ -178,6 +206,7 @@ def evaluate(rows, world, assistant=None, text_only=False, progress=print):
             "metrics": {"passed": sum(d["passed"] for d in details) / len(details) if details else 0,
                         "by_category": {k: {"passed": sum(v), "n": len(v)} for k, v in grouped.items()},
                         "by_check": {k: {"passed": sum(v), "n": len(v)} for k, v in criteria.items()},
+                        "by_model": {m: sum(d.get("model") == m for d in details) for m in {d["model"] for d in details if d.get("model")}},
                         "seconds_median": statistics.median(seconds) if seconds else None, "seconds_p95": percentile(seconds, 0.95)},
             "note": "Contrôles automatiques seulement. Exactitude, complétude et soutien réel des citations : à noter par une personne.",
             "details": details}
@@ -189,19 +218,30 @@ def main():
     parser.add_argument("--limit", type=int, help="nombre maximal de scénarios par catégorie")
     parser.add_argument("--without-model", action="store_true")
     parser.add_argument("--text-only", action="store_true")
+    parser.add_argument("--resume", type=Path, help="fichier .jsonl complété à chaque scénario ; relancer avec le même fichier pour continuer")
     args = parser.parse_args()
     taken, rows = defaultdict(int), []
     for row in build():
         if (not args.category or row["category"] in args.category) and (not args.limit or taken[row["category"]] < args.limit):
             taken[row["category"]] += 1
             rows.append(row)
+    done = []
+    if args.resume and args.resume.exists():
+        done = [json.loads(line) for line in args.resume.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+    def save(detail):
+        if args.resume:
+            args.resume.parent.mkdir(parents=True, exist_ok=True)
+            with open(args.resume, "a", encoding="utf-8", newline="\n") as out:
+                out.write(json.dumps(detail, ensure_ascii=False) + "\n")
+
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         world, search, assistant = World(folder), None, None
         if not args.without_model:
             from cybersecassist.api.app import CorpusSearch
             search = CorpusSearch()
             assistant = Assistant(world.path, search)
-        report = evaluate(rows, world, assistant, args.text_only)
+        report = evaluate(interleave(rows), world, assistant, args.text_only, done=done, save=save)
         if search:
             search.close()
     folder = data_dir() / "evaluation"
