@@ -100,6 +100,13 @@ def _norm(text):
     return re.sub(r"\W+", " ", text).strip().lower()
 
 
+def _keeps_words(rows, area_text):
+    """Faux si les cellules perdent une bonne part des mots de la zone : mise en page en encadrés, pas un vrai tableau."""
+    area = Counter(re.findall(r"\w{3,}", area_text))
+    kept = area & Counter(re.findall(r"\w{3,}", " ".join(cell for row in rows for cell in row)))
+    return sum(kept.values()) >= 0.6 * sum(area.values())
+
+
 def _page_tables(page):
     found = []
     try:
@@ -110,7 +117,8 @@ def _page_tables(page):
             rows = [row for row in cells if any(row)]
             ends = [bottom - 2 for bottom, row in zip(bottoms, cells) if any(row)]
             band = page.rect.height * 0.08
-            if rows and not (box.y1 <= page.rect.y0 + band or box.y0 >= page.rect.y1 - band):
+            if rows and not (box.y1 <= page.rect.y0 + band or box.y0 >= page.rect.y1 - band) \
+                    and _keeps_words(rows, page.get_text(clip=box)):
                 found.append((box, rows, ends))
     except Exception:
         pass  # Le détecteur de tableaux échoue sur certaines pages ; le texte reste indexé.

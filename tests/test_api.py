@@ -117,7 +117,8 @@ class ApiTests(ApiCase):
         self.assertEqual((result["sources"][0]["number"], result["sources"][0]["page"]), (1, 3))
         self.assertEqual(self.searches[0][1], ["finance"])
         self.assertTrue(self.searches[0][2]["incident"])
-        self.assertEqual(self.searches[0][2]["focus"], "account")  # Compte compromis : chercher la réinitialisation, pas l’isolement du réseau.
+        self.assertNotIn("credentials", self.searches[0][0])
+        self.assertNotIn("focus", self.searches[0][2])  # Question écrite par la personne : cherchée telle quelle.
 
     def test_eml_and_screenshot_reach_the_model_as_data(self):
         client = self.client("employe")
@@ -134,6 +135,8 @@ class ApiTests(ApiCase):
         self.assertIn("credentials", self.searches[-1][0])
         Model.triaged = {**self.defaults, "category": "ransomware"}
         self.ask(client, "Tous nos fichiers sont chiffrés")
+        self.assertNotIn("focus", self.searches[-1][2])
+        self.ask(client, "Que faire ?", image=("c.png", png(), "image/png"))
         self.assertEqual(self.searches[-1][2]["focus"], "ransomware")
 
     def test_cve_question_reads_local_snapshots_through_mcp(self):
