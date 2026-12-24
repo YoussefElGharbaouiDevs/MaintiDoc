@@ -37,6 +37,7 @@ function Accounts({ onChange }) {
 export default function Settings({ me, refresh }) {
   const [status, setStatus] = useState(null);
   const [code, setCode] = useState(null);
+  const [tgCode, setTgCode] = useState(null);
   const [run, { busy, error }] = useAction();
   useEffect(() => { call("status").then(setStatus).catch(() => setStatus(null)); }, []);
   return (
@@ -44,6 +45,14 @@ export default function Settings({ me, refresh }) {
       <section className="pb-6">
         <h2 className="mb-3 text-xl">Votre compte</h2>
         <p>{me.login}, {me.analyst ? "analyste" : "employé"} du groupe {me.group}.</p>
+      </section>
+      <section className="border-t-2 border-ink py-6">
+        <h2 className="mb-3 text-xl">Telegram</h2>
+        {!me.telegram?.enabled ? <p>Telegram n’est pas activé sur ce serveur.</p> : me.telegram.chat ? (
+          <><p>Lié au compte Telegram {me.telegram.chat}.</p><button className="plain-button mt-3" disabled={busy} onClick={() => run(async () => { await call("telegram", { method: "DELETE" }); refresh(); })}>Dissocier Telegram</button></>
+        ) : tgCode ? <Notice>Envoyez <strong>LIER {tgCode.code}</strong> {me.telegram.bot ? <>à <strong>@{me.telegram.bot}</strong></> : "au bot Telegram du service"}. Le code est valable {tgCode.minutes} minutes.</Notice>
+          : <><p className="max-w-[65ch]">Posez vos questions depuis Telegram (texte ou capture d’écran). Les messages passent par les serveurs de Telegram : n’y envoyez ni mot de passe ni donnée confidentielle.</p><button className="main-button mt-3" disabled={busy} onClick={() => run(async () => setTgCode(await call("telegram/code", { method: "POST" })))}>Lier mon Telegram</button></>}
+        <Notice error>{error}</Notice>
       </section>
       <section className="border-t-2 border-ink py-6">
         <h2 className="mb-3 text-xl">WhatsApp</h2>

@@ -18,7 +18,7 @@ from cybersecassist.analysis.severity import CATEGORIES, IMPACTS, LEVEL_LABELS, 
 from cybersecassist.api import store
 from cybersecassist.api.images import MAX_BYTES as MAX_IMAGE, clean_image
 from cybersecassist.api.jobs import Jobs
-from cybersecassist.channels import whatsapp
+from cybersecassist.channels import telegram, whatsapp
 from cybersecassist.domain import load_domain
 from cybersecassist.knowledge.hybrid import CORPUS_COLLECTION, PUBLIC_GROUP, CorpusIndex
 from cybersecassist.knowledge.ingest import ingested_dir
@@ -98,17 +98,28 @@ def _local(request):
     return bool(request.client) and request.client.host in ("127.0.0.1", "::1") and not forwarded
 
 
-def create_app(search=None, assistant=None, whatsapp_transport=None):
+def create_app(search=None, assistant=None, whatsapp_transport=None, telegram_transport=None):
     path = data_dir() / "security.sqlite"
     search = search or CorpusSearch()
     assistant = assistant or Assistant(path, search)
+
+    def report_last(token, uid):
+        last = next((m for m in store.listing(path, uid, 5) if m["result"] and m["result"]["incident"]), None)
+        return report(token, uid, last["id"]) if last and not last["draft_id"] else None
 
     @asynccontextmanager
     async def lifespan(app):
         cipher(path.parent)  # Sans clé utilisable, l’application s’arrête ici plutôt qu’à la première demande.
         store.interrupt_unfinished(path)
         app.state.jobs = Jobs(path, assistant)
+        app.state.telegram = None
+        tg_config = telegram.settings()
+        if tg_config:
+            app.state.telegram = telegram.Poller(path, tg_config, app.state.jobs, report_last, transport=telegram_transport)
+            app.state.telegram.start()
         yield
+        if app.state.telegram:
+            app.state.telegram.close()
         app.state.jobs.close()
         if hasattr(search, "close"):
             search.close()
@@ -186,11 +197,16 @@ def create_app(search=None, assistant=None, whatsapp_transport=None):
         return {"ok": True}
 
     @app.get("/api/me")
-    def me(who=Depends(session)):
+    def me(request: Request, who=Depends(session)):
         token, user = who
         waiting = signup.pending_requests(path, token)
+        tg_config = telegram.settings()
+        tg_poller = getattr(request.app.state, "telegram", None)
+        tg_bot = (tg_poller.username if tg_poller and tg_poller.username else (tg_config["USERNAME"] if tg_config else ""))
         return {"login": user.login, "role": user.role, "group": user.group, "analyst": user.role == ANALYST, "admin": waiting is not None,
-                "waiting_accounts": len(waiting or []), "whatsapp": {"enabled": bool(whatsapp.settings()), "phone": whatsapp.linked_phone(path, user.uid)},
+                "waiting_accounts": len(waiting or []),
+                "whatsapp": {"enabled": bool(whatsapp.settings()), "phone": whatsapp.linked_phone(path, user.uid)},
+                "telegram": {"enabled": bool(tg_config), "chat": telegram.linked_label(path, user.uid), "bot": tg_bot},
                 "labels": {"categories": CATEGORIES, "levels": LEVEL_LABELS, "impacts": IMPACTS, "scopes": SCOPES}}
 
     @app.get("/api/admin/signups")
@@ -313,6 +329,19 @@ def create_app(search=None, assistant=None, whatsapp_transport=None):
     def health():
         return {"status": "ok"}
 
+    # -------------------------------------------------------------- Telegram
+
+    @app.post("/api/telegram/code")
+    def telegram_code(who=Depends(session)):
+        if not telegram.settings():
+            raise ValueError("Telegram n’est pas configuré sur ce serveur.")
+        return {"code": telegram.new_code(path, who[1].uid), "minutes": store.CODE_SECONDS // 60}
+
+    @app.delete("/api/telegram")
+    def telegram_unlink(who=Depends(session)):
+        telegram.unlink(path, who[1].uid)
+        return {"ok": True}
+
     # -------------------------------------------------------------- WhatsApp
 
     @app.post("/api/whatsapp/code")
@@ -343,10 +372,6 @@ def create_app(search=None, assistant=None, whatsapp_transport=None):
             payload = json.loads(body)
         except json.JSONDecodeError as exc:
             raise HTTPException(400, "JSON invalide.") from exc
-
-        def report_last(token, uid):
-            last = next((m for m in store.listing(path, uid, 5) if m["result"] and m["result"]["incident"]), None)
-            return report(token, uid, last["id"]) if last and not last["draft_id"] else None
 
         background.add_task(whatsapp.handle, path, payload, whatsapp.Client(config, whatsapp_transport), request.app.state.jobs, report_last)
         return {"ok": True}

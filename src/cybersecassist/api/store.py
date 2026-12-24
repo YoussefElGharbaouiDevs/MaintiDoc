@@ -24,6 +24,8 @@ def database(path):
             CREATE INDEX IF NOT EXISTS messages_uid ON messages(uid, created);
             CREATE TABLE IF NOT EXISTS links (phone TEXT PRIMARY KEY, uid TEXT NOT NULL, created INTEGER NOT NULL, sealed BLOB NOT NULL);
             CREATE TABLE IF NOT EXISTS link_codes (code TEXT PRIMARY KEY, uid TEXT NOT NULL, expires INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS telegram_links (chat TEXT PRIMARY KEY, uid TEXT NOT NULL, created INTEGER NOT NULL, sealed BLOB NOT NULL);
+            CREATE TABLE IF NOT EXISTS telegram_codes (code TEXT PRIMARY KEY, uid TEXT NOT NULL, expires INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS deliveries (id TEXT PRIMARY KEY, received INTEGER NOT NULL);
         """)
         with db:
