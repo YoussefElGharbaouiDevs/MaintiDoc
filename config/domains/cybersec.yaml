@@ -1,0 +1,24 @@
+# Domaine actif par défaut : réponse aux incidents de cybersécurité (docs/design.md).
+# Sans section « corpus », l’application cherche dans le corpus ingéré et indexé (corpus/manifest.yaml).
+# La section « service » décrit seulement la démonstration SAN. Les outils et tickets d’incident de ce domaine sont
+# dans services/incidents/ et passent par l’API web.
+# La démonstration SAN reste disponible : CYBERSEC_DOMAIN=config/domains/san_demo.yaml
+name: CyberSecAssist
+page_title: "CyberSecAssist"
+title: "CyberSecAssist · Assistant de réponse aux incidents"
+caption: "Réponses sourcées à partir des guides NIST, CISA, OWASP et de MITRE ATT&CK. Ne saisissez ni mot de passe ni donnée confidentielle."
+default_group: soc
+
+ui:
+  question_label: "Votre question de cybersécurité"
+  default_question: "Que faire en premier après une infection par rançongiciel ?"
+  photo_label: "Capture d’écran"
+  clarification: "Pouvez-vous préciser le type d’incident, le système concerné ou ce que vous avez observé ?"
+
+prompts:
+  visual_analysis: visual_analysis_v1
+  intent: intent_v1
+  triage: triage_v1
+  answer: answer_cybersec_v2
+  evidence_check: evidence_check_v1
+  boundary: boundary_v1

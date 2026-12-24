@@ -1,0 +1,34 @@
+# Démonstration SAN d’origine (manuel PDF, service de maintenance fictif).
+# À activer avec CYBERSEC_DOMAIN=config/domains/san_demo.yaml ; le domaine par défaut est cybersec.yaml.
+name: MaintiDoc
+page_title: "MaintiDoc | SAN"
+title: "MaintiDoc · Assistant documentaire SAN"
+caption: "Recherche documentaire, historique et tickets de démonstration."
+default_group: san
+
+corpus:
+  bundled_document: corpus/san_demo/Manuel_Maintenance_SAN_Projet_Integrateur.pdf
+  group: san
+
+service:
+  label: "Service de maintenance"
+  group: san
+  target_field: equipment_id
+  target: SAN-LAB-2000
+  reads:
+    get_equipment_history: "Consulter l’historique"
+    get_open_tickets: "Voir les tickets ouverts"
+  create: create_ticket
+
+ui:
+  question_label: "Question du technicien"
+  default_question: "Que signifie le voyant orange sur le SAN-LAB 2000 ?"
+  visual_placeholder: "Voyant orange sur la façade"
+  photo_label: "Photo du technicien"
+  clarification: "Pouvez-vous préciser le code d’alarme, le composant ou la question ?"
+
+prompts:
+  plan: plan_v1
+  answer: answer_v1
+  evidence_check: evidence_check_v1
+  boundary: boundary_v1

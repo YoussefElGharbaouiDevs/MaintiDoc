@@ -1,0 +1,45 @@
+# Démonstration sur une seule machine. Créer d’abord le fichier .env (voir README, « Docker Compose »).
+# Seule l’application est publiée, sur la boucle locale ; les autres services restent sur le réseau interne.
+x-app: &app
+  build: .
+  image: cybersecassist:0.3.0
+  restart: unless-stopped
+  environment: &environment
+    CYBERSEC_DATA_KEY: ${CYBERSEC_DATA_KEY:?Définir CYBERSEC_DATA_KEY dans .env}
+    GROQ_API_KEY: ${GROQ_API_KEY:?Définir GROQ_API_KEY dans .env}
+    CYBERSEC_MODEL: ${CYBERSEC_MODEL:-}
+    CYBERSEC_PUBLIC_URL: ${CYBERSEC_PUBLIC_URL:-}
+    QDRANT_URL: http://qdrant:6333
+    QDRANT_API_KEY: ${QDRANT_API_KEY:?Définir QDRANT_API_KEY dans .env}
+    MLFLOW_TRACKING_URI: http://mlflow:5000
+    WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
+    WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+    WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+    WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
+    TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+    TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
+  volumes: ["data:/data"]
+
+services:
+  app:
+    <<: *app
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on: [qdrant]
+  threat-sync:
+    <<: *app
+    command: ["sh", "-c", "while true; do python -m cybersecassist.threat.snapshots sync; sleep 86400; done"]
+    healthcheck: { disable: true }
+  qdrant:
+    image: qdrant/qdrant:v1.15.4
+    restart: unless-stopped
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?}
+    volumes: ["qdrant:/qdrant/storage"]
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.4.0
+    restart: unless-stopped
+    command: ["mlflow", "server", "--host", "0.0.0.0", "--allowed-hosts", "mlflow,mlflow:5000,localhost,localhost:5000", "--backend-store-uri", "sqlite:////mlflow/mlflow.db", "--artifacts-destination", "/mlflow/artifacts"]
+    ports: ["127.0.0.1:5000:5000"]
+    volumes: ["mlflow:/mlflow"]
+
+volumes: { data: {}, qdrant: {}, mlflow: {} }

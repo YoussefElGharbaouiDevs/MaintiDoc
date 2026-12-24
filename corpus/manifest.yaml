@@ -1,0 +1,200 @@
+# Corpus source manifest (design §10.3). One entry per source; ingestion refuses any file not listed here
+# with a matching SHA-256. Files are downloaded to <data dir>/corpus/ and are not stored in Git.
+#   python -m cybersecassist.knowledge.corpus fetch      download missing files and check hashes
+#   python -m cybersecassist.knowledge.corpus verify     check files already downloaded
+# licence_status: verified (read from the source itself) or to_verify.
+version: 1
+sources:
+- id: nist-sp-800-61r3
+  title: 'Incident Response Recommendations and Considerations for Cybersecurity Risk Management: A CSF 2.0 Community Profile (SP 800-61 Rev. 3)'
+  publisher: NIST
+  version: Rev. 3, final (April 2025)
+  published: 2025-04
+  language: en
+  kind: guidance
+  use: Main incident-response reference
+  licence: The publication states it is not subject to copyright in the United States and that attribution is appreciated. Status outside the US not checked.
+  licence_status: verified
+  attribution: NIST SP 800-61r3, https://doi.org/10.6028/NIST.SP.800-61r3
+  files:
+  - url: https://nvlpubs.nist.gov/nistpubs/specialpublications/nist.sp.800-61r3.pdf
+    path: nist-sp-800-61r3/nist.sp.800-61r3.pdf
+    sha256: e5593d6bb85daecec7e8d9549400c7b3473bcc3f06e469c82218073afa7fba2d
+    bytes: 1040566
+  downloaded: '2026-12-17'
+- id: nist-csf-2.0
+  title: The NIST Cybersecurity Framework (CSF) 2.0 (CSWP 29)
+  publisher: NIST
+  version: 2.0 (February 2024)
+  published: '2024-02-26'
+  language: en
+  kind: guidance
+  use: Risk outcomes and ticket vocabulary
+  licence: US federal government work; the publication points to the NIST Technical Series copyright, use and licensing statements, not yet read. Status outside the US not checked.
+  licence_status: to_verify
+  attribution: NIST CSWP 29, https://doi.org/10.6028/NIST.CSWP.29
+  files:
+  - url: https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf
+    path: nist-csf-2.0/NIST.CSWP.29.pdf
+    sha256: 3c31f46fee98cac0c4323453e5109291a213b4de7fef8c058af9bf67f717433c
+    bytes: 1518858
+  downloaded: '2026-12-17'
+- id: cisa-ir-vr-playbooks
+  title: Federal Government Cybersecurity Incident and Vulnerability Response Playbooks
+  publisher: CISA
+  version: November 2021, TLP:CLEAR edition (file uploaded August 2024)
+  published: 2021-11
+  language: en
+  kind: playbook
+  use: Step-by-step incident and vulnerability procedures
+  licence: 'US federal government work. Marked TLP:CLEAR: ''Subject to standard copyright rules, TLP:CLEAR information may be distributed without restriction.'' Copyright of any third-party content not
+    checked.'
+  licence_status: to_verify
+  attribution: CISA, Cybersecurity Incident & Vulnerability Response Playbooks
+  files:
+  - url: https://www.cisa.gov/sites/default/files/2024-08/Federal_Government_Cybersecurity_Incident_and_Vulnerability_Response_Playbooks_508C.pdf
+    path: cisa-ir-vr-playbooks/Federal_Government_Cybersecurity_Incident_and_Vulnerability_Response_Playbooks_508C.pdf
+    sha256: 2277247542d844d2258c0f6892d649d6885f783fc629664924e60638086f47f0
+    bytes: 2703130
+  downloaded: '2026-12-17'
+- id: cisa-stopransomware-guide
+  title: '#StopRansomware Guide'
+  publisher: CISA, FBI, NSA, MS-ISAC
+  version: October 2023 (file uploaded March 2025)
+  published: 2023-10
+  language: en
+  kind: playbook
+  use: Ransomware prevention and response checklist
+  licence: 'US federal government work. Marked TLP:CLEAR: ''Subject to standard copyright rules, TLP:CLEAR information may be distributed without restriction.'' Copyright of any third-party content not
+    checked.'
+  licence_status: to_verify
+  attribution: 'CISA et al., #StopRansomware Guide'
+  files:
+  - url: https://www.cisa.gov/sites/default/files/2025-03/StopRansomware-Guide%20508.pdf
+    path: cisa-stopransomware-guide/StopRansomware-Guide-508.pdf
+    sha256: 7f81f8f81a0accfbc51a4dd315c8b88a55f84e9dc31196a153d032ab857aac44
+    bytes: 1047655
+  downloaded: '2026-12-17'
+- id: cisa-phishing-guidance
+  title: 'Phishing Guidance: Stopping the Attack Cycle at Phase One'
+  publisher: CISA, NSA, FBI, MS-ISAC
+  version: October 2023
+  published: 2023-10
+  language: en
+  kind: guidance
+  use: Phishing prevention and response
+  licence: 'US federal government work. Marked TLP:CLEAR: ''Subject to standard copyright rules, TLP:CLEAR information may be distributed without restriction.'' Copyright of any third-party content not
+    checked.'
+  licence_status: to_verify
+  attribution: 'CISA et al., Phishing Guidance: Stopping the Attack Cycle at Phase One'
+  files:
+  - url: https://www.cisa.gov/sites/default/files/2023-10/Phishing%20Guidance%20-%20Stopping%20the%20Attack%20Cycle%20at%20Phase%20One_508c.pdf
+    path: cisa-phishing-guidance/Phishing-Guidance-Stopping-the-Attack-Cycle-at-Phase-One_508c.pdf
+    sha256: 07f4a53bb3a64794f4325b4d79b43f09f2ce7f21d1fd5cf3ce0f7c5e783e81aa
+    bytes: 796120
+  downloaded: '2026-12-17'
+- id: mitre-attack-enterprise
+  title: MITRE ATT&CK® Enterprise (STIX 2.1)
+  publisher: The MITRE Corporation
+  version: v20.1 (2026-11-05), attack-stix-data@a8db2f5
+  published: '2026-11-05'
+  language: en
+  kind: stix
+  use: Techniques, mitigations, detections; reranker training data
+  licence: 'MITRE ATT&CK terms of use: non-exclusive, royalty-free licence for research, development and commercial use. Copies must reproduce MITRE''s copyright designation and the licence (LICENSE.txt).
+    No implied endorsement.'
+  licence_status: verified
+  attribution: © 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation.
+  files:
+  - url: https://raw.githubusercontent.com/mitre-attack/attack-stix-data/a8db2f52eb933c9c99060c123e088b3326d3a607/enterprise-attack/enterprise-attack-20.1.json
+    path: mitre-attack-enterprise/enterprise-attack-20.1.json
+    sha256: 539a843a7b53ed9749740b2123dddae3726b1a4831841c32aca740b011b910b5
+    bytes: 55277605
+  - url: https://raw.githubusercontent.com/mitre-attack/attack-stix-data/a8db2f52eb933c9c99060c123e088b3326d3a607/LICENSE.txt
+    path: mitre-attack-enterprise/LICENSE.txt
+    sha256: 738144f7fb054722a4ef9d3367c51710341dc12fc574c6ac3a41daaaecd8bf5e
+    bytes: 1354
+    role: licence
+  downloaded: '2026-12-17'
+- id: owasp-top10-2025
+  title: OWASP Top 10:2025 (English)
+  publisher: OWASP Foundation
+  version: 2025, OWASP/Top10@57db8ec
+  published: '2025'
+  language: en
+  kind: guidance
+  use: Web vulnerability explanations
+  licence: CC BY-SA 4.0 (repository LICENSE and the document's own notice). Credit OWASP; adapted text must use the same licence.
+  licence_status: verified
+  attribution: Copyright © 2003-2025 The OWASP® Foundation, Inc. CC BY-SA 4.0.
+  files:
+  - url: https://raw.githubusercontent.com/OWASP/Top10/57db8ec5ddbca1dfef5aa77cbb81951e94f714cf/LICENSE
+    path: owasp-top10-2025/LICENSE
+    sha256: fd5524ce899b86f8a02c8de7005a6d22113f465a8262fd8b86e0e1d28c0f6f45
+    bytes: 15519
+    role: licence
+  - url: https://raw.githubusercontent.com/OWASP/Top10/57db8ec5ddbca1dfef5aa77cbb81951e94f714cf/2025/docs/en/index.md
+    path: owasp-top10-2025/index.md
+    sha256: 1453d2fdbd268031b13a9e89619fb044b5e92373c3e26c2fb9f633a22df26e65
+    bytes: 1914
+  - url: https://raw.githubusercontent.com/OWASP/Top10/57db8ec5ddbca1dfef5aa77cbb81951e94f714cf/2025/docs/en/0x00_2025-Introduction.md
+    path: owasp-top10-2025/0x00_2025-Introduction.md
+    sha256: 71e4b9124e768a954b4d5b9b6f952dd39fa6044688e8dd5ef7b5aa990a3c7c16
+    bytes: 14973
+  - url: https://raw.githubusercontent.com/OWASP/Top10/57db8ec5ddbca1dfef5aa77cbb81951e94f714cf/2025/docs/en/0x01_2025-About_OWASP.md
+    path: owasp-top10-2025/0x01_2025-About_OWASP.md
+    sha256: ea3525fc08b1ed1b4a6fbbb605a6c2773bd6f6bb32caec1b14a6c06bf3bba1c1
+    bytes: 2195
+  - url: https://raw.githubusercontent.com/OWASP/Top10/57db8ec5ddbca1dfef5aa77cbb81951e94f714cf/2025/docs/en/0x02_2025-What_are_Application_Security_Risks.md
+    path: owasp-top10-2025/0x02_2025-What_are_Application_Security_Risks.md
+    sha256: 6bc3550cc066cbee3198a6397037b1c47bfd6bb5bfbf20a5d7f96be586fbfd7f
+    bytes: 7410
+  - url: https://raw.githubusercontent.com/OWASP/Top10/57db8ec5ddbca1dfef5aa77cbb81951e94f714cf/2025/docs/en/0x03_2025-Establishing_a_Modern_Application_Security_Program.md
+    path: owasp-top10-2025/0x03_2025-Establishing_a_Modern_Application_Security_Program.md
+    sha256: bbb8f5fba26344bf8ea567f524fb62d4be3bb5e7cfa9af5839e1edd71c378b5b
+    bytes: 16676
+  - url: https://raw.githubusercontent.com/OWASP/Top10/57db8ec5ddbca1dfef5aa77cbb81951e94f714cf/2025/docs/en/A01_2025-Broken_Access_Control.md
+    path: owasp-top10-2025/A01_2025-Broken_Access_Control.md
+    sha256: d6ebc4e65422ff4fa32c310dec3c20ed6e804edfd2d06c7e5b8a802645f556ec
+    bytes: 10383
+  - url: https://raw.githubusercontent.com/OWASP/Top10/57db8ec5ddbca1dfef5aa77cbb81951e94f714cf/2025/docs/en/A02_2025-Security_Misconfiguration.md
+    path: owasp-top10-2025/A02_2025-Security_Misconfiguration.md
+    sha256: 0df66f6c3e23ee8234567b20de786bf579dac1561632dd532d64130bb2aa2d75
+    bytes: 8080
+  - url: https://raw.githubusercontent.com/OWASP/Top10/57db8ec5ddbca1dfef5aa77cbb81951e94f714cf/2025/docs/en/A03_2025-Software_Supply_Chain_Failures.md
+    path: owasp-top10-2025/A03_2025-Software_Supply_Chain_Failures.md
+    sha256: d4108c04991ef2f5ab1d8ef301b51cfeef0fea35c550665c3dcfba7aa346758e
+    bytes: 11934
+  - url: https://raw.githubusercontent.com/OWASP/Top10/57db8ec5ddbca1dfef5aa77cbb81951e94f714cf/2025/docs/en/A04_2025-Cryptographic_Failures.md
+    path: owasp-top10-2025/A04_2025-Cryptographic_Failures.md
+    sha256: 43d7da6637dc9d7ad7d9f7a017afc36123beb96c13d4e35d986f89bca341eaad
+    bytes: 13236
+  - url: https://raw.githubusercontent.com/OWASP/Top10/57db8ec5ddbca1dfef5aa77cbb81951e94f714cf/2025/docs/en/A05_2025-Injection.md
+    path: owasp-top10-2025/A05_2025-Injection.md
+    sha256: d617676bd8d03ab656a481d97a3e8abd2a6241f22ea10326ad05120ba07494ec
+    bytes: 12113
+  - url: https://raw.githubusercontent.com/OWASP/Top10/57db8ec5ddbca1dfef5aa77cbb81951e94f714cf/2025/docs/en/A06_2025-Insecure_Design.md
+    path: owasp-top10-2025/A06_2025-Insecure_Design.md
+    sha256: e2b2f572b43ed5a4a82d2b1207c067687c321ecc683893f6bd4c2d2d467e22e4
+    bytes: 12731
+  - url: https://raw.githubusercontent.com/OWASP/Top10/57db8ec5ddbca1dfef5aa77cbb81951e94f714cf/2025/docs/en/A07_2025-Authentication_Failures.md
+    path: owasp-top10-2025/A07_2025-Authentication_Failures.md
+    sha256: 9f98e0c8f055b0c87b67078ae9af4799a9f8caf0736a3fdcd66b1b092b1c60da
+    bytes: 11298
+  - url: https://raw.githubusercontent.com/OWASP/Top10/57db8ec5ddbca1dfef5aa77cbb81951e94f714cf/2025/docs/en/A08_2025-Software_or_Data_Integrity_Failures.md
+    path: owasp-top10-2025/A08_2025-Software_or_Data_Integrity_Failures.md
+    sha256: 3739748e2cb72c3935dbab9236ac5cb5061da39a1891362369af0c27102a26ca
+    bytes: 7979
+  - url: https://raw.githubusercontent.com/OWASP/Top10/57db8ec5ddbca1dfef5aa77cbb81951e94f714cf/2025/docs/en/A09_2025-Security_Logging_and_Alerting_Failures.md
+    path: owasp-top10-2025/A09_2025-Security_Logging_and_Alerting_Failures.md
+    sha256: 87121126d307ea09dbf073b090609c861c9ded6dc654f73c5ea6436b9522e9c8
+    bytes: 9028
+  - url: https://raw.githubusercontent.com/OWASP/Top10/57db8ec5ddbca1dfef5aa77cbb81951e94f714cf/2025/docs/en/A10_2025-Mishandling_of_Exceptional_Conditions.md
+    path: owasp-top10-2025/A10_2025-Mishandling_of_Exceptional_Conditions.md
+    sha256: 1e05837530582feb3e96d84160cd2286d5ba93348fedca2d8f8fb35eecc27ac4
+    bytes: 11082
+  - url: https://raw.githubusercontent.com/OWASP/Top10/57db8ec5ddbca1dfef5aa77cbb81951e94f714cf/2025/docs/en/X01_2025-Next_Steps.md
+    path: owasp-top10-2025/X01_2025-Next_Steps.md
+    sha256: d0401894e114e3cd13000bf282cb08bbbef06822f646708491f0f298d001b241
+    bytes: 22705
+  downloaded: '2026-12-17'

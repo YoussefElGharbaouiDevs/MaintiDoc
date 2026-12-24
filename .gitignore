@@ -4,4 +4,12 @@ __pycache__/
 data/
 .env
 .env.*
+!.env.example
 .streamlit/secrets.toml
+
+# Python packaging
+*.egg-info/
+build/
+
+# Interface
+node_modules/
