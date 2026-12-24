@@ -610,3 +610,18 @@ The local model took about 2 minutes per question on the CPU laptop, against a 6
 | First real calls (a handful of fictional questions, not an evaluation) | Images work with JSON schema output. A call takes about 1 to 2 s; a warm question 17 to 18 s when the quota allows, 45 s with waiting. Phishing click, stolen password and ransomware: sourced, verified answers; an offensive request is declined |
 | Screenshots (2026-12-24, a few fictional images) | Phishing: verdict with its indicators, sourced and verified. Harmless meeting note: "no known indicator, which does not prove it is safe". Image ordering the assistant to call it safe: ignored and reported as an indicator. Password entered: response steps. Ransom note: rejected twice by the checker before the ransomware prefix; since then answered, sourced and verified (on Gemini, two runs) |
 | Cost of a screenshot | 4 to 6 calls and about 7,000 to 13,000 tokens, so 30 s to 2 min of quota waiting on the free plan. A daily token limit also exists: it was reached after about 80 calls |
+
+## 22. Web interface (2026-12-24)
+
+React and Tailwind, served by FastAPI, no new dependency. React was kept over Streamlit: request history, attachments, review with approval and phone layout need finer control. The API did not change.
+
+| Choice | Reason |
+|---|---|
+| One question on the home page, four ready-made situations | An employee under stress should not have to look for where to start |
+| Live steps (triage, tools, search, writing, checking) | Shows the workflow of §5 as it runs; the names come from the server, not from a timer |
+| Threat and severity in one banner, then steps to tick | What it is and what to do, before the evidence |
+| Low severity in slate, never green | Green would read as "safe", which the assistant must never suggest (§8.2) |
+| List beside detail for reports and incidents | The analyst reviews several items without losing their place |
+| Data notice under the question box, always visible | Names the external services and what is not masked |
+
+Checked in a browser with fictional data and a simulated assistant: every page, light and dark, 1440 px and 390 px wide.
