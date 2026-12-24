@@ -245,6 +245,18 @@ class ApiTests(ApiCase):
             self.assertEqual(refused.status_code, 422, content[:8])
         self.assertEqual(client.post("/api/messages", content=iter([b"x" * 10])).status_code, 411)
 
+    def test_dictation_returns_text_and_keeps_nothing(self):
+        client = self.client("employe")
+        sound = {"audio": ("q.wav", b"RIFF....WAVE", "audio/wav")}
+        with patch("cybersecassist.agent.speech.transcribe", return_value="Bonjour") as heard:
+            self.assertEqual(self.server.post("/api/transcriptions", files=sound).status_code, 401)
+            heard.assert_not_called()
+            self.assertEqual(client.post("/api/transcriptions", files=sound).json(), {"text": "Bonjour"})
+            self.assertEqual(client.get("/api/messages").json()["messages"], [])
+            heard.side_effect = RuntimeError("Indisponible.")
+            self.assertEqual(client.post("/api/transcriptions", files=sound).status_code, 503)
+        self.assertEqual(client.post("/api/transcriptions", files={"audio": ("q.wav", b"texte", "audio/wav")}).status_code, 422)
+
     @unittest.skipIf(sys.platform == "win32", "Sous Windows, la clé est créée et protégée par le compte.")
     def test_server_does_not_start_without_a_key(self):
         with patch.dict(os.environ, {"CYBERSEC_DATA_DIR": str(self.root / "sans-cle")}):
@@ -313,6 +325,16 @@ class WhatsAppTests(ApiCase):
         self.assertIn("Email asking for credentials.", self.searches[-1][0])
         self.deliver("i3", type="image", image={"id": "../secret"})
         self.assertIn("Média inconnu", self.sent[-1])
+
+    def test_voice_message_becomes_a_question(self):
+        with patch.object(whatsapp, "transcribe", return_value="J’ai donné mon mot de passe") as heard:
+            self.deliver("v1", type="audio", audio={"id": "99"})
+            heard.assert_not_called()
+            self.deliver("v2", f"LIER {self.client('employe').post('/api/whatsapp/code').json()['code']}")
+            self.deliver("v3", type="audio", audio={"id": "99"})
+            self.wait(4)
+        self.assertIn("J’ai compris : « J’ai donné mon mot de passe »", self.sent[2])
+        self.assertIn("gravité proposée", self.sent[3])
 
     def test_full_queue_is_answered(self):
         code = self.client("employe").post("/api/whatsapp/code").json()["code"]

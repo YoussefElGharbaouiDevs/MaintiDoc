@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from cybersecassist.security.accounts import login_user, set_account
+from cybersecassist.services.incidents import store as incidents
 from cybersecassist.threat import snapshots
 
 KEV = {"dateReleased": "2026-12-18T10:00:00Z", "vulnerabilities": [
@@ -69,6 +71,33 @@ class SnapshotTests(ThreatCase):
         self.assertIn("ne prouve pas", unknown["note"])
         with self.assertRaises(ValueError):
             snapshots.lookup_cve(["'; DROP TABLE nvd"])
+
+    def test_affected_versions_are_grouped_and_a_cut_list_is_announced(self):
+        def exact(version):
+            return {"criteria": f"cpe:2.3:o:paloaltonetworks:pan-os:{version}:-:*:*:*:*:*:*"}
+        self.assertEqual(snapshots.lookup_cve(["CVE-2024-3400"])["results"][0]["affected_versions"], {"paloaltonetworks pan-os": ["≥ 10.2.0, < 10.2.9"]})
+        few = snapshots.affected_versions([exact("10.2.0"), exact("10.2.0"), exact("11.0.1")])
+        self.assertEqual(few["affected_versions"], {"paloaltonetworks pan-os": ["10.2.0", "11.0.1"]})
+        self.assertNotIn("incomplète", few["affected_note"])
+        many = snapshots.affected_versions([exact(f"1.{n}") for n in range(60)])
+        self.assertEqual(len(many["affected_versions"]["paloaltonetworks pan-os"]), snapshots.MAX_VERSIONS)
+        self.assertIn("incomplète", many["affected_note"])
+        self.assertEqual(snapshots.affected_versions([]), {})
+
+    def test_asset_is_not_cleared_by_a_cut_version_list(self):
+        kev, count = {"vendor": "V", "product": "P", "name": "n", "due_date": "", "ransomware_use": "Unknown"}, 60
+        path = self.root / "security.sqlite"
+        set_account(path, "soc", "mot-de-test-fictif", "analyst", "soc")
+        with incidents.database(path) as db:
+            db.execute("INSERT INTO assets(id,name,team,internet,software) VALUES('SRV-X-01','x','soc',0,?)",
+                       (json.dumps([{"vendor": "V", "product": "P", "cpe": "p", "version": "9.9"}]),))
+        for count, expected in ((59, []), (60, ["to_verify"])):
+            listed = [{"criteria": f"cpe:2.3:a:v:p:1.{n}:*:*:*:*:*:*:*"} for n in range(count)]
+            with snapshots.database() as db:
+                db.execute("INSERT OR REPLACE INTO kev(cve,record) VALUES('CVE-2099-0001',?)", (json.dumps(kev),))
+                db.execute("INSERT OR REPLACE INTO nvd(cve,record) VALUES('CVE-2099-0001',?)", (json.dumps({"affected": listed}),))
+            token = login_user(path, "soc", "mot-de-test-fictif")
+            self.assertEqual([e["version_check"] for e in incidents.asset_exposure(path, token, "SRV-X-01")["exposures"]], expected)
 
     def test_phishing_feed_matches_url_then_host(self):
         self.assertEqual(snapshots.known_phishing("https://bad.example/login")[0], "url")

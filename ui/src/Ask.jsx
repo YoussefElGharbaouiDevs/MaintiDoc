@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { call } from "./api.js";
+import Dictate from "./Dictate.jsx";
 import Icon from "./icons.jsx";
 import { Fold, Notice, useAction } from "./parts.jsx";
+import { canRecord, markSpoken } from "./voice.js";
 
 const TRAP = `De : Service RH <rh@paie-verif.test>
 Objet : URGENT salaire suspendu
@@ -47,6 +49,9 @@ export default function Ask({ me, onSent }) {
   const [files, setFiles] = useState({ email: null, image: null });
   const [over, setOver] = useState(false);
   const [run, { busy, error }] = useAction();
+  const [talking, setTalking] = useState(false);
+  const [deaf, setDeaf] = useState("");
+  const [spoken, setSpoken] = useState(false);
   const area = useRef(null);
   const setFile = (kind, file) => setFiles((now) => ({ ...now, [kind]: file }));
   const take = (list) => { for (const file of list) setFile(file.name.toLowerCase().endsWith(".eml") ? "email" : "image", file); };
@@ -54,13 +59,14 @@ export default function Ask({ me, onSent }) {
 
   const send = (event) => {
     event?.preventDefault();
-    if (busy || !ready) return;
+    if (busy || talking || !ready) return;
     run(async () => {
       const form = new FormData();
       form.append("question", text);
       if (files.email) form.append("email", files.email);
       if (files.image) form.append("image", files.image);
       const { id } = await call("messages", { method: "POST", form });
+      if (spoken && text.trim()) markSpoken(id);
       await onSent(id);
     });
   };
@@ -82,15 +88,21 @@ export default function Ask({ me, onSent }) {
           </div>
         )}
         <div className="flex flex-wrap items-center gap-1 p-2">
-          <Pick icon="image" accept="image/png,image/jpeg,image/webp" label="Capture" onFile={(f) => setFile("image", f)} />
-          <Pick icon="mail" accept=".eml" label="E-mail (.eml)" onFile={(f) => setFile("email", f)} />
-          <button className="main-button ml-auto" disabled={busy || !ready}>{busy ? "Envoi…" : "Analyser"}<Icon name="send" /></button>
+          {canRecord() && <Dictate disabled={busy} onActive={setTalking} onError={setDeaf} onText={(heard) => { setText((now) => (now.trim() ? `${now.trimEnd()} ${heard}` : heard)); setSpoken(true); area.current.focus(); }} />}
+          {!talking && (
+            <>
+              <Pick icon="image" accept="image/png,image/jpeg,image/webp" label="Capture" onFile={(f) => setFile("image", f)} />
+              <Pick icon="mail" accept=".eml" label="E-mail (.eml)" onFile={(f) => setFile("email", f)} />
+              <button className="main-button ml-auto" disabled={busy || !ready}>{busy ? "Envoi…" : "Analyser"}<Icon name="send" /></button>
+            </>
+          )}
         </div>
       </form>
-      {error && <div className="mt-3"><Notice error>{error}</Notice></div>}
+      {spoken && !talking && text.trim() && <p className="mt-3 font-semibold">Relisez le texte reconnu, corrigez-le si besoin, puis lancez l’analyse.</p>}
+      {(error || deaf) && <div className="mt-3"><Notice error>{error || deaf}</Notice></div>}
       <div className="mt-3 text-sm text-soft">
         <p>Traité par {me.destinations}, service externe. N’envoyez aucune donnée confidentielle : les noms et le contenu des captures ne sont pas masqués. {me.data_warning}</p>
-        <Fold label="Ce que deviennent vos données" className="mt-1">Mots de passe, numéros et adresses reconnus dans le texte sont masqués avant l’envoi. Les liens et pièces jointes ne sont jamais ouverts. Vos demandes sont supprimées après 30 jours.</Fold>
+        <Fold label="Ce que deviennent vos données" className="mt-1">Mots de passe, numéros et adresses reconnus dans le texte sont masqués avant l’envoi. Une question dictée part telle quelle pour être transcrite : rien n’y est masqué, alors ne prononcez aucun mot de passe. L’application ne garde que le texte. Les réponses sont lues par une voix de cet appareil. Les liens et pièces jointes ne sont jamais ouverts. Vos demandes sont supprimées après 30 jours.</Fold>
       </div>
       <h2 className="mt-9 text-base text-soft">Ou partez d’une situation</h2>
       <ul className="mt-3 grid gap-3 sm:grid-cols-2">{EXAMPLES.map(([icon, title, hint, value]) => (

@@ -88,6 +88,9 @@ def _cvss(metrics):
     return None
 
 
+MAX_MATCHES, MAX_VERSIONS = 60, 40  # Critères gardés par fiche ; versions transmises au modèle.
+
+
 def parse_nvd(content):
     data = json.loads(gzip.decompress(content))
     rows = []
@@ -96,7 +99,7 @@ def parse_nvd(content):
         matches = [m for c in cve.get("configurations", []) for node in c.get("nodes", []) for m in node.get("cpeMatch", [])
                    if m.get("vulnerable")]
         affected = [{k: m[k] for k in ("criteria", "versionStartIncluding", "versionStartExcluding", "versionEndIncluding",
-                                       "versionEndExcluding") if m.get(k)} for m in matches[:60]]
+                                       "versionEndExcluding") if m.get(k)} for m in matches[:MAX_MATCHES]]
         record = {"description": next((d["value"] for d in cve.get("descriptions", []) if d["lang"] == "en"), "")[:1500],
                   "status": cve.get("vulnStatus"), "published": cve.get("published", "")[:10],
                   "modified": cve.get("lastModified", "")[:10], "cvss": _cvss(cve.get("metrics", {})), "affected": affected,
@@ -204,13 +207,36 @@ def _records(feed, cves, build):
         return {**state, "results": [build(db, cve) for cve in clean_cves(cves)] if state["available"] else []}
 
 
+def affected_versions(entries):
+    """Versions touchées, regroupées par produit. Une liste coupée est annoncée : une version absente ne serait pas pour autant sûre."""
+    products = {}
+    for entry in entries:
+        cpe = re.split(r"(?<!\\):", entry["criteria"])
+        limits = [f"{sign} {entry[key]}" for key, sign in (("versionStartIncluding", "≥"), ("versionStartExcluding", ">"),
+                                                          ("versionEndIncluding", "≤"), ("versionEndExcluding", "<")) if key in entry]
+        version = ", ".join(limits) or {"*": "toutes", "-": "non précisée"}.get(cpe[5], cpe[5])
+        versions = products.setdefault(f"{cpe[3]} {cpe[4]}".replace("\\", "").replace("_", " "), [])
+        if version not in versions:
+            versions.append(version)
+    kept, room = {}, MAX_VERSIONS
+    for product, versions in products.items():
+        if room > 0:
+            kept[product] = versions[:room]
+            room -= len(kept[product])
+    complete = len(entries) < MAX_MATCHES and sum(map(len, products.values())) <= MAX_VERSIONS
+    note = ("Un correctif installé peut déjà protéger une version listée." if complete
+            else "Liste incomplète : une version absente peut être touchée. Vérifier l’avis de l’éditeur.")
+    return {"affected_versions": kept, "affected_note": note} if entries else {}
+
+
 def lookup_cve(cves):
     def build(db, cve):
         row = db.execute("SELECT record FROM nvd WHERE cve=?", (cve,)).fetchone()
         if not row:
             return {"cve": cve, "found": False, "note": "Absente de la copie locale NVD ; cela ne prouve pas qu’elle n’existe pas."}
         record = json.loads(row["record"])
-        record["affected"] = record["affected"][:5]
+        affected = record.pop("affected")
+        record.update(affected_versions(affected))
         return {"cve": cve, "found": True, **record}
     return _records("nvd", cves, build)
 

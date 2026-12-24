@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { call, day } from "./api.js";
 import { Choices, Notice, Page, useAction } from "./parts.jsx";
 import { applyTheme, theme } from "./theme.js";
+import { reading, setReading } from "./voice.js";
 
 const FEEDS = { kev: ["CISA KEV", "failles exploitées"], nvd: ["NVD", "fiches CVE"], epss: ["EPSS", "risque d’exploitation"], openphish: ["OpenPhish", "liens piégés"] };
 
@@ -56,11 +57,16 @@ function Channel({ me, refresh, name, path, enabled, linked, servers, target }) 
 export default function Settings({ me, refresh }) {
   const [status, setStatus] = useState(null);
   const [look, setLook] = useState(theme);
+  const [aloud, setAloud] = useState(reading);
   useEffect(() => { call("status").then(setStatus).catch(() => setStatus(null)); }, []);
   return (
     <Page title="Réglages">
       <Section title="Votre compte"><p><strong>{me.login}</strong>, {me.analyst ? "analyste" : "employé"} du groupe {me.group}{me.admin ? ", administrateur" : ""}</p></Section>
       <Section title="Apparence"><Choices label="Thème" value={look} options={[["auto", "Automatique"], ["light", "Clair"], ["dark", "Sombre"]]} onChange={(v) => { setLook(v); applyTheme(v); }} /></Section>
+      <Section title="Lecture des réponses">
+        <Choices label="Lecture automatique" value={aloud} options={[["voice", "Après une question dictée"], ["always", "Toujours"], ["never", "Jamais"]]} onChange={(v) => { setAloud(v); setReading(v); }} />
+        <p className="max-w-[65ch] text-soft">La réponse est lue dès qu’elle arrive, par une voix installée sur cet appareil. Choisissez « Jamais » dans un bureau partagé ; le bouton Écouter reste disponible.</p>
+      </Section>
       {me.admin && <Accounts onChange={refresh} />}
       <Channel me={me} refresh={refresh} name="Telegram" path="telegram" enabled={me.telegram?.enabled} linked={me.telegram?.chat && `Lié au compte ${me.telegram.chat}.`} servers="Telegram" target={me.telegram?.bot ? <>à <strong>@{me.telegram.bot}</strong></> : "au bot Telegram du service"} />
       <Channel me={me} refresh={refresh} name="WhatsApp" path="whatsapp" enabled={me.whatsapp.enabled} linked={me.whatsapp.phone && `Lié au numéro qui finit par ${me.whatsapp.phone}.`} servers="Meta" target="au numéro WhatsApp du service" />
@@ -69,6 +75,7 @@ export default function Settings({ me, refresh }) {
           <Section title="Modèles">
             {status.models.map((m, i) => <p key={m.model} className="[overflow-wrap:anywhere]"><strong>{m.model}</strong><span className="block text-sm text-soft">{i ? "En relais" : "En premier"}, hébergé par {m.host}</span></p>)}
             {!status.models.length && <Notice error>Aucune clé d’API : ajoutez GROQ_API_KEY ou GEMINI_API_KEY dans le fichier .env, puis redémarrez l’application.</Notice>}
+            {status.speech.length > 0 && <p className="[overflow-wrap:anywhere]"><strong>{status.speech.map((s) => s.model).join(", puis ")}</strong><span className="block text-sm text-soft">Transcrit les questions dictées, hébergé par {status.speech.map((s) => s.host).join(", puis ")}</span></p>}
             <p className="[overflow-wrap:anywhere]"><strong>{status.reranker}</strong><span className="block text-sm text-soft">Classe les passages, sur cette machine</span></p>
             {status.reranker_is_original && <Notice>Le reranker affiné est absent : la version d’origine est utilisée.</Notice>}
           </Section>

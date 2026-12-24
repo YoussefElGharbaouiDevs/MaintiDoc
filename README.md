@@ -44,6 +44,10 @@ Le premier compte créé depuis la machine devient administrateur et analyste du
 | Durée | 180 s au plus, attente de quota comprise ; objectif du sujet : 60 s. Environ 18 s sans attente de quota |
 | Demandes par compte | 20 par heure |
 
+### Voix
+
+**Dicter** transcrit une question de 2 minutes au plus (`agent/speech.py` : Whisper chez Groq, puis Gemini) ; le texte se relit avant l’envoi. **Écouter** lit la réponse avec une voix installée sur l’appareil, sans rien envoyer. La lecture automatique se règle dans **Réglages**. Le micro exige `localhost` ou une adresse HTTPS. Les messages vocaux de Telegram et de WhatsApp sont aussi transcrits. Sur Telegram, la réponse écrite est suivie d’un message vocal, créé par une voix de Windows (`agent/reading.py`) ; sans elle, sous Docker par exemple, seul le texte est envoyé.
+
 ### Tickets
 
 Un employé signale une réponse ; le brouillon attend dans **Signalements**. L’analyste le relit, le modifie si besoin, puis approuve. L’approbation porte sur l’empreinte du contenu affiché : toute modification l’annule, elle expire après dix minutes et ne crée qu’un ticket. Le graphe LangGraph reste en pause entre le signalement et la décision.

@@ -286,13 +286,15 @@ def asset_exposure(path, actor, asset_id):
                 if (entry["vendor"] or "").lower() != software["vendor"].lower() or software["product"].lower() not in (entry["product"] or "").lower():
                     continue
                 known = db.execute("SELECT record FROM nvd WHERE cve=?", (cve,)).fetchone()
-                matches = [a for a in json.loads(known["record"])["affected"]
-                           if software["cpe"] == a["criteria"].split(":")[4]] if known else []
-                if matches and not any(_affected(software["version"], a) for a in matches):
-                    continue
+                listed = json.loads(known["record"])["affected"] if known else []
+                matches = [a for a in listed
+                           if software["cpe"] == a["criteria"].split(":")[4]]
+                touched = any(_affected(software["version"], a) for a in matches)
+                if matches and not touched and len(listed) < snapshots.MAX_MATCHES:
+                    continue  # Une fiche coupée ne permet pas d’écarter la version.
                 exposures.append({"cve": cve, "software": f"{software['product']} {software['version']}", "name": entry["name"],
                                   "due_date": entry["due_date"], "ransomware_use": entry["ransomware_use"],
-                                  "version_check": "affected" if matches else "to_verify"})
+                                  "version_check": "affected" if touched else "to_verify"})
     exposures.sort(key=lambda e: e["cve"], reverse=True)
     exposures.sort(key=lambda e: e["version_check"] != "affected")
     return {"asset_id": row["id"], "name": row["name"], "group": row["team"], "internet_facing": bool(row["internet"]),

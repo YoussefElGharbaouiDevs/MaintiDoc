@@ -97,7 +97,7 @@ function App() {
           <button className="quiet-button text-ink" aria-label="Ouvrir le menu" aria-expanded={open} onClick={() => setOpen(true)}><Icon name="menu" /></button>
           <span className="font-bold">CyberSecAssist</span>
         </header>
-        <main id="main" className="min-h-0 flex-1 overflow-y-auto">
+        <main id="main" className="relative min-h-0 flex-1 overflow-y-auto">
           {problem && <div className="mx-auto max-w-3xl p-4"><Notice error>{problem}</Notice></div>}
           <Guard key={`${where.view}/${where.id}`}>
           {where.view === "demander" && <Ask me={me} onSent={async (id) => { await load(); location.hash = `demande/${id}`; }} />}

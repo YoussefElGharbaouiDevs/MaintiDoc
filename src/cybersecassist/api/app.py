@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from cybersecassist.agent import tickets
+from cybersecassist.agent import speech, tickets
 from cybersecassist.agent.assistant import Assistant
 from cybersecassist.analysis.email import MAX_BYTES as MAX_EMAIL
 from cybersecassist.analysis.severity import CATEGORIES, IMPACTS, LEVEL_LABELS, SCOPES
@@ -26,7 +26,7 @@ from cybersecassist.security import signup
 from cybersecassist.security.accounts import ANALYST, ROLES, authorize, login_user, logout
 from cybersecassist.security.vault import cipher
 from cybersecassist.services.incidents import store as incidents
-from cybersecassist.settings import BASE_RERANKER, data_dir, data_warning, destinations, env, providers, qdrant_url, reranker_label
+from cybersecassist.settings import BASE_RERANKER, data_dir, data_warning, destinations, env, providers, qdrant_url, reranker_label, speech_model
 from cybersecassist.threat import snapshots
 
 COOKIE = "cybersecassist_session"
@@ -244,6 +244,14 @@ def create_app(search=None, assistant=None, whatsapp_transport=None, telegram_tr
         request.app.state.jobs.submit(identifier, token, question, content, photo)
         return {"id": identifier}
 
+    @app.post("/api/transcriptions")
+    def dictate(audio: UploadFile = File(), who=Depends(session)):
+        """Rend le texte à la personne, qui le relit avant l’envoi. L’enregistrement n’est pas conservé."""
+        try:
+            return {"text": speech.transcribe(audio.file.read(speech.MAX_BYTES + 1))}
+        except RuntimeError as exc:
+            raise HTTPException(503, str(exc)) from exc
+
     @app.get("/api/messages")
     def messages(who=Depends(session)):
         return {"messages": store.listing(path, who[1].uid)}
@@ -323,7 +331,8 @@ def create_app(search=None, assistant=None, whatsapp_transport=None, telegram_tr
 
     @app.get("/api/status")
     def status(who=Depends(session)):
-        return {"models": [{"model": p.model, "host": p.label} for p in providers()], "reranker": reranker_label(),
+        return {"models": [{"model": p.model, "host": p.label} for p in providers()],
+                "speech": [{"model": speech_model() if p.name == "groq" else p.model, "host": p.label} for p in providers()], "reranker": reranker_label(),
                 "reranker_is_original": reranker_label() == BASE_RERANKER, "feeds": snapshots.status()}
 
     @app.get("/api/health")

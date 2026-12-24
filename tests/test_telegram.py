@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import httpx
 from PIL import Image
 
 from cybersecassist.api import store
@@ -20,11 +21,14 @@ def _png_bytes():
 
 class FakeTelegramClient:
     def __init__(self, file_bytes=b""):
-        self.sent = []
+        self.sent, self.voices = [], []
         self._file_bytes = file_bytes
 
     def send(self, chat_id, text):
         self.sent.append((chat_id, text))
+
+    def send_voice(self, chat_id, sound):
+        self.voices.append((chat_id, sound))
 
     def file_bytes(self, file_id):
         return self._file_bytes
@@ -125,6 +129,50 @@ class TelegramTests(unittest.TestCase):
             "update_id": 7, "message": {"chat": {"id": 42, "type": "private"}, "text": "/unlink"},
         }, client, jobs, report)
         self.assertIsNone(telegram.linked_label(self.path, self.uid))
+
+    def test_voice_message_is_transcribed_only_for_a_linked_account(self):
+        client, jobs = FakeTelegramClient(file_bytes=b"OggS"), FakeJobs()
+        said = {"chat": {"id": 42, "type": "private"}, "voice": {"file_id": "v", "duration": 4}}
+        with patch.object(telegram, "transcribe", return_value="J’ai cliqué {ici}") as heard, patch.object(telegram, "synthesize", return_value=b"voix") as spoken:
+            telegram.handle_update(self.path, {"update_id": 1, "message": said}, client, jobs, None)
+            heard.assert_not_called()
+            telegram.link(self.path, 42, telegram.new_code(self.path, self.uid))
+            telegram.handle_update(self.path, {"update_id": 2, "message": said}, client, jobs, None)
+            self.assertEqual(jobs.submitted[0][1], "J’ai cliqué {ici}")
+            self.assertIn("J’ai compris : « J’ai cliqué {ici} »", client.sent[-2][1])
+            self.assertIn("Ne cliquez pas", client.sent[-1][1])
+            self.assertEqual(client.voices, [(42, b"voix")])
+            self.assertIn("Gravité moyenne", spoken.call_args[0][0])
+            long = {**said, "voice": {"file_id": "v", "duration": 600}}
+            telegram.handle_update(self.path, {"update_id": 3, "message": long}, client, jobs, None)
+            self.assertIn("2 minutes", client.sent[-1][1])
+            heard.side_effect = RuntimeError("Transcription indisponible.")
+            telegram.handle_update(self.path, {"update_id": 4, "message": said}, client, jobs, None)
+        self.assertEqual(client.sent[-1][1], "Transcription indisponible.")
+        self.assertEqual(len(jobs.submitted), 1)
+
+    def test_spoken_reply_only_after_a_voice_question_and_never_instead_of_text(self):
+        client = FakeTelegramClient()
+        result = {"severity": None, "category_label": "Question", "answer": "1. Changez-le.", "sources": [], "uncertainties": [], "incident": False}
+        with patch.object(telegram, "synthesize", return_value=None) as spoken:
+            telegram._answer(client, 1, {"result": result, "error": None}, False)
+            telegram._answer(client, 1, {"result": None, "error": "Quota."}, True)
+            spoken.assert_not_called()
+            telegram._answer(client, 1, {"result": result, "error": None}, True)
+        self.assertEqual((len(client.sent), client.voices), (3, []))
+
+    def test_voice_is_uploaded_to_telegram_as_a_file(self):
+        seen = []
+
+        def server(request):
+            seen.append((request.url.path, request.read()))
+            return httpx.Response(200, json={"ok": True, "result": {}})
+        client = telegram.Client({"TOKEN": "t"}, httpx.MockTransport(server))
+        self.addCleanup(client.close)
+        client.send_voice(42, b"OggS-contenu")
+        self.assertEqual(seen[0][0], "/bott/sendVoice")
+        self.assertIn(b"OggS-contenu", seen[0][1])
+        self.assertIn(b'name="chat_id"', seen[0][1])
 
     def test_chunks_long_messages(self):
         parts = telegram._chunks("ligne\n" * 1000, limit=100)
