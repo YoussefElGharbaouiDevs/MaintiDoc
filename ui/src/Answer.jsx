@@ -112,7 +112,7 @@ const Findings = ({ items }) => items.length > 0 && (
 function facts(name, row) {
   if (name === "check_kev") return [row.cve, row.listed ? "Exploitée" : "Non listée", row.listed ? `ajoutée au catalogue le ${day(row.date_added)}` : "absente du catalogue KEV"];
   if (name === "lookup_cve") return [row.cve, row.cvss ? `${row.cvss.score} / 10` : row.found ? "Sans score" : "Inconnue", row.cvss ? `CVSS v${row.cvss.version}, ${row.cvss.severity}` : row.found ? "score non attribué" : "absente de la copie locale"];
-  if (name === "get_epss") return [row.cve, row.found ? `${(row.probability_30_days * 100).toFixed(1).replace(".", ",")} %` : "Sans score", row.found ? "de risque d’exploitation sous 30 jours" : ""];
+  if (name === "get_epss") return [row.cve, row.found ? (row.probability_30_days >= 0.9995 ? "> 99,9 %" : `${(row.probability_30_days * 100).toFixed(1).replace(".", ",")} %`) : "Sans score", row.found ? "de risque d’exploitation sous 30 jours" : ""];
   if (name === "check_url") return [row.host ?? row.url, VERDICTS[row.verdict], ""];
   if (name === "check_asset_exposure") return [row.cve, row.software, row.version_check === "affected" ? "version touchée" : "version à vérifier"];
   return [row.id, row.title, ""];

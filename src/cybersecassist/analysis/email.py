@@ -259,4 +259,9 @@ def _charset(part):
 def _around(text, found, width=45):
     text = " ".join(text.split())
     position = max(0, text.find(" ".join(found.split())))
-    return text[max(0, position - width):position + len(found) + width].strip()
+    start, end = max(0, position - width), position + len(found) + width
+    while start > 0 and text[start - 1] != " " and position - start < 2 * width:
+        start -= 1  # Mot ou lien entier : un domaine coupé tromperait le lecteur.
+    while end < len(text) and text[end] != " " and end - position - len(found) < 3 * width:
+        end += 1
+    return ("… " if start > 0 else "") + text[start:end].strip() + (" …" if end < len(text) else "")
