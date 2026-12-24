@@ -117,6 +117,7 @@ class ApiTests(ApiCase):
         self.assertEqual((result["sources"][0]["number"], result["sources"][0]["page"]), (1, 3))
         self.assertEqual(self.searches[0][1], ["finance"])
         self.assertTrue(self.searches[0][2]["incident"])
+        self.assertEqual(self.searches[0][2]["focus"], "account")  # Compte compromis : chercher la réinitialisation, pas l’isolement du réseau.
 
     def test_eml_and_screenshot_reach_the_model_as_data(self):
         client = self.client("employe")

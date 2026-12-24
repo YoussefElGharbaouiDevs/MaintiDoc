@@ -134,6 +134,8 @@ def build_graph(search, model, tool, *, allow_reads=True, allow_ticket=True, rea
                 options["focus"] = "received"
             elif triaged.get("category") == "ransomware":
                 options["focus"] = "ransomware"
+            elif triaged.get("category") == "account_compromise":
+                options["focus"] = "account"
         if state.get("excluded"):
             options["exclude"] = state["excluded"]
         return {"attempt": attempt, "search": search(search_text(state, context), attempt, **options)}

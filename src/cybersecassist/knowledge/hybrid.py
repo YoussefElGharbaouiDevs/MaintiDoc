@@ -37,6 +37,8 @@ FOCUS_PREFIXES = {
     # Message suspect seulement reçu : signaler, et non nettoyer un poste sain.
     "received": "Report a suspicious message without clicking: how users recognize and report phishing emails to the security team. ",
     "ransomware": "Ransomware response checklist: determine which systems were impacted by ransomware and immediately isolate them. ",
+    # Mot de passe donné ou volé : réinitialiser le compte, et non isoler le réseau.
+    "account": "Compromised user account after phishing: reset the password of the affected account, re-provision the account, audit its access and report it. ",
 }
 
 
