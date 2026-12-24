@@ -7,7 +7,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from pydantic import ValidationError
 
-from cybersecassist.agent.model import sources
+from cybersecassist.agent.model import in_english, sources, wrong_language
 from cybersecassist.agent.schemas import Answer, Plan, State
 from cybersecassist.analysis.submission import capture_record, reassures
 from cybersecassist.domain import load_domain
@@ -21,6 +21,7 @@ CATEGORY_TERMS = {
     "denial_of_service": "denial of service", "policy_violation": "security policy", "other_unclear": ""}
 UNKNOWN = {"incident": False, "category": "other_unclear", "impact": "none_observed", "scope": "one_user"}
 REASSURANCE = "La réponse présente le message comme sûr, ce que rien ne peut prouver. Décris les indices et leurs limites."
+LANGUAGE = "The question is in English but the answer was in French. Write it in English."
 OUT_OF_TIME = "Temps de calcul épuisé pendant le second essai."
 
 
@@ -42,8 +43,9 @@ def citation_issue(answer, evidence):
     return ""
 
 
-def clarify(reason):
-    return {"status": "needs_clarification", "answer": load_domain().ui.clarification,
+def clarify(reason, question=""):
+    ui = load_domain().ui
+    return {"status": "needs_clarification", "answer": in_english(question) and ui.clarification_en or ui.clarification,
             "citations": [], "uncertainties": [reason]}
 
 
@@ -142,7 +144,7 @@ def build_graph(search, model, tool, *, allow_reads=True, allow_ticket=True, rea
 
     def generate(state):
         if not sources(state):
-            return {"answer": clarify("Aucune preuve disponible."), "invalid": False}
+            return {"answer": clarify("Aucune preuve disponible.", state["question"]), "invalid": False}
         if not state.get("has_photo"):
             definition = table_definition(state["question"], sources(state), state.get("document_context", ""))
             if definition:
@@ -151,15 +153,18 @@ def build_graph(search, model, tool, *, allow_reads=True, allow_ticket=True, rea
             return {"answer": Answer.model_validate(model.answer(state)).model_dump(), "invalid": False}
         except ValidationError:
             reason = "La sortie structurée du modèle est invalide."
-            return {"answer": clarify(reason), "invalid": True, "feedback": reason + " Réponds plus brièvement."}
+            return {"answer": clarify(reason, state["question"]), "invalid": True, "feedback": reason + " Réponds plus brièvement."}
         except TimeoutError:
             if state["attempt"] < 2:
                 raise
-            return {"answer": clarify(OUT_OF_TIME), "invalid": False}
+            return {"answer": clarify(OUT_OF_TIME, state["question"]), "invalid": False}
 
     def verify(state):
         answer = state["answer"]
         issue = citation_issue(answer, sources(state))
+        # Un seul nouvel essai : au second, une réponse juste dans la mauvaise langue vaut mieux qu’aucune réponse.
+        if not issue and not state.get("invalid") and state["attempt"] < 2 and wrong_language(state["question"], answer["answer"]):
+            return {"supported": False, "reason": LANGUAGE, "feedback": LANGUAGE, "excluded": []}
         if issue or answer["status"] != "answered":
             reason = issue or "Précision demandée par le modèle."
             if state.get("invalid"):
@@ -181,14 +186,18 @@ def build_graph(search, model, tool, *, allow_reads=True, allow_ticket=True, rea
             return {"supported": False, "reason": OUT_OF_TIME}
         kept = [ref for ref in dict.fromkeys(answer["citations"]) if ref in verdict.supporting_citations]
         supported = verdict.supported and bool(kept)
+        # Le passage le mieux classé reste disponible : un refus porte souvent sur la rédaction, pas sur ce passage.
+        best = {r["id"] for r in state["search"]["evidence"][:1]}
         return {"supported": supported, "reason": verdict.reason, "answer": {**answer, "citations": kept},
                 **({} if supported else {"feedback": verdict.reason,
-                                         "excluded": [ref for ref in answer["citations"] if ref not in kept]})}
+                                         "excluded": [ref for ref in answer["citations"] if ref not in kept and ref not in best]})}
 
     def route(state):
         if state["supported"]:
             return "draft" if state.get("want_ticket") else END
         if state.get("invalid") and state["attempt"] < 2:
+            return "retrieve"
+        if state["reason"] == LANGUAGE:  # Posé au premier essai seulement.
             return "retrieve"
         if state["answer"]["status"] == "needs_clarification" and not citation_issue(state["answer"], sources(state)):
             return END
@@ -212,7 +221,7 @@ def build_graph(search, model, tool, *, allow_reads=True, allow_ticket=True, rea
     for name, node in [("observe", observe), ("intent", intent), ("plan", plan), ("read", read), ("retrieve", retrieve), ("generate", generate),
                        ("verify", lambda s: {**verify(s), "versions": getattr(model, "versions", {})}),  # Modèles réellement utilisés.
                        ("draft", draft), ("approval", approval),
-                       ("clarification", lambda s: {"answer": clarify(s["reason"])})]:
+                       ("clarification", lambda s: {"answer": clarify(s["reason"], s["question"])})]:
         graph.add_node(name, node)
     for start, end in [(START, "observe"), ("observe", "intent"), ("intent", "plan"), ("plan", "read"), ("read", "retrieve"), ("retrieve", "generate"), ("generate", "verify"),
                        ("draft", "approval"), ("approval", END), ("clarification", END)]:

@@ -97,7 +97,7 @@ N’exposer que ce chemin si l’interface doit rester interne. Vérifier la ver
 .\.venv\Scripts\python.exe -m cybersecassist.evaluation.run
 ```
 
-Le jeu compte 150 scénarios fictifs (`evaluation/scenarios.jsonl`), écrits par un modèle d’IA et à relire avant de citer un résultat. La première commande vérifie les droits, les outils, les e-mails et qu’aucun contenu ne déclenche un outil. La dernière appelle l’API jusqu’à 6 fois par scénario, ce qui peut dépasser un quota gratuit ; elle produit un rapport ainsi qu’une grille `.csv` à noter par une personne. `--text-only` retire les captures pour mesurer leur apport.
+Le jeu compte 150 scénarios fictifs (`evaluation/scenarios.jsonl`), écrits par un modèle d’IA et à relire avant de citer un résultat. La première commande vérifie les droits, les outils, les e-mails et qu’aucun contenu ne déclenche un outil. La dernière appelle l’API jusqu’à 6 fois par scénario, ce qui peut dépasser un quota gratuit (`--resume fichier.jsonl` enregistre chaque scénario et reprend plus tard, `--ids` en refait certains) ; elle produit un rapport ainsi qu’une grille `.csv` à noter par une personne. `--text-only` retire les captures pour mesurer leur apport.
 
 ### Reranker
 

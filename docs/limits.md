@@ -38,4 +38,4 @@
 
 ## État des mesures
 
-Le passage à l’API n’a été essayé que sur quelques questions fictives ; la qualité n’est pas mesurée. Le reranker rr1 gagne 0,031 nDCG@5, avec un intervalle à 95 % qui contient zéro. Ses questions ont été écrites et relues par un modèle d’IA, et les 150 scénarios n’ont pas encore été relus par une personne. Aucun de ces résultats ne doit être présenté comme une validation humaine.
+Premier essai avec le modèle le 2026-12-24, presque entièrement avec Gemini : 134 scénarios, 126 réussis selon les contrôles automatiques, 105 selon un décompte plus strict (langue de la réponse, demandes de précision inutiles). Les corrections qui ont suivi ne sont pas encore mesurées, et aucune personne n’a noté les réponses. Le reranker rr1 gagne 0,031 nDCG@5, avec un intervalle à 95 % qui contient zéro. Ses questions ont été écrites et relues par un modèle d’IA, et les 150 scénarios n’ont pas encore été relus par une personne. Aucun de ces résultats ne doit être présenté comme une validation humaine.

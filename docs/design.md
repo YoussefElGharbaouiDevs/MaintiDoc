@@ -432,6 +432,7 @@ prompts/
   answer_v1.yaml
   visual_analysis_v1.yaml
   evidence_check_v2.yaml
+  evidence_check_v3.yaml
   ticket_draft_v1.yaml
 ```
 
@@ -577,7 +578,7 @@ Each step keeps the test suite passing; tests are rewritten for the new domain a
 | Web application (§4.1) | FastAPI and React. Streamlit remains only for the SAN demo |
 | WhatsApp (§4.2) | Implemented and tested against a simulated Meta API; not tried with a real number |
 | Reranker (§12) | Done with `rr1`. The planned `rr2` retraining was dropped on 2026-12-24: the measured gain is small and not statistically certain, and more training would not change the main limits. The reranking step stays |
-| Evaluation (§15) | 150 scenarios and a runner; the 80 cases that need no model pass. The other 70 have not been run, and no person has reviewed the set |
+| Evaluation (§15) | 150 scenarios and a runner that resumes after a quota. First run with the model on 2026-12-24: 134 of the 135 scenarios that need it, almost all answered by Gemini. 126 passed the automatic checks; 105 by a stricter count that also fails answers in the wrong language (16) and needless requests for clarification (6). Those cases led to `answer_cybersec_v5`, `evidence_check_v3`, a language check with one rewrite, and a retry that keeps the best-ranked passage; **the effect of these changes has not been measured yet**. The checks now fail both kinds of error. No person has reviewed the set or scored the answers |
 | Docker Compose, CI, MLflow logging (§16) | Written; not run on a Docker host |
 
 **Differences from the design**

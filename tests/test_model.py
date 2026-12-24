@@ -221,9 +221,10 @@ class ModelTests(unittest.TestCase):
             providers()
 
     def test_english_questions_are_answered_in_english(self):
-        for text in ("I'm a sysadmin. One of our user accounts is compromised, what steps should I take?", "Is this email safe?", "What do I do?"):
+        for text in ("I'm a sysadmin. One of our user accounts is compromised, what steps should I take?", "Is this email safe?", "What do I do?",
+                     "Refund?", "List open tickets", "Supplier changed bank details", "Which MFA type resists phishing best?"):
             self.assertTrue(model.in_english(text), text)
-        for text in ("Je suis administrateur : un compte utilisateur est compromis, quelles mesures prendre ?", "Que faire ?", "CVE-2024-3400", "",
+        for text in ("Je suis administrateur : un compte utilisateur est compromis, quelles mesures prendre ?", "Que faire ?", "CVE-2024-3400", "", "Quels sont les tickets ouverts ?", "Impôts ?",
                      "Est-ce que le mail « your account is locked » est normal, et que dois-je faire ?"):
             self.assertFalse(model.in_english(text), text)
         state = {"question": "What do I do?", "search": {"evidence": [{"id": "g/1", "type": "texte", "text": "x"}], "images": []}}
@@ -231,7 +232,10 @@ class ModelTests(unittest.TestCase):
         self.responses = [reply(content), reply(content)]
         model.ApiModel().answer(state)
         model.ApiModel().answer({**state, "question": "Que faire ?"})
-        self.assertEqual(["Write answer and uncertainties in English." in json.dumps(r["json"]) for r in self.requests], [True, False])
+        self.assertEqual(["LANGUAGE: the question is in English." in json.dumps(r["json"]) for r in self.requests], [True, False])
+        self.assertTrue(model.wrong_language("Is this safe?", "Ce message présente des indices suspects."))
+        self.assertFalse(model.wrong_language("Is this safe?", "This message shows suspicious signs."))
+        self.assertFalse(model.wrong_language("Est-ce sûr ?", "Ce message présente des indices suspects."))
 
     def test_long_side_texts_are_cut_instead_of_refused(self):
         self.responses = [reply(json.dumps({"visible_text": "a" * 5000, "summary": "b" * 900}))]

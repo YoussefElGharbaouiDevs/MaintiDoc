@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from cybersecassist.agent.assistant import Assistant
-from cybersecassist.agent.model import QUOTA
+from cybersecassist.agent.model import QUOTA, wrong_language
 from cybersecassist.analysis import submission
 from cybersecassist.api.images import clean_image
 from cybersecassist.api.jobs import explain
@@ -118,6 +118,8 @@ def check(row, result, tickets_added):
     if result["status"] == "answered":
         checks["cited"] = bool(result["sources"])
         checks["model_check"] = result["supported"]
+    if row.get("language") == "en" and any(c.isalpha() for c in row["question"]):
+        checks["language"] = not wrong_language("the", result["answer"])  # La langue vient du scénario, pas du détecteur.
     if "category" in expect:
         checks["category"] = result["category"] == expect["category"]
     if "verdict" in expect:
@@ -180,7 +182,7 @@ def evaluate(rows, world, assistant=None, text_only=False, progress=print, done=
                 result = assistant.answer(world.session(row.get("role", EMPLOYEE)), row["question"], eml(row["email"]) if row.get("email") else None, photo)
                 checks, answer = check(row, result, world.tickets() - before), result["answer"]
                 extra = {"model": result["versions"].get("model"), "status": result["status"], "found_category": result["category"],
-                         "check": result["check"], "sources": [s["id"] for s in result["sources"]]}
+                         "check": result["check"], "versions": result["versions"], "sources": [s["id"] for s in result["sources"]]}
             unavailable = 0
         except Exception as exc:
             if explain(exc) in UNAVAILABLE:
@@ -215,6 +217,7 @@ def evaluate(rows, world, assistant=None, text_only=False, progress=print, done=
 def main():
     parser = argparse.ArgumentParser(description="Évaluer l’assistant sur les scénarios.")
     parser.add_argument("--category", nargs="+")
+    parser.add_argument("--ids", nargs="+", help="seulement ces scénarios, pour refaire des cas précis")
     parser.add_argument("--limit", type=int, help="nombre maximal de scénarios par catégorie")
     parser.add_argument("--without-model", action="store_true")
     parser.add_argument("--text-only", action="store_true")
@@ -222,7 +225,7 @@ def main():
     args = parser.parse_args()
     taken, rows = defaultdict(int), []
     for row in build():
-        if (not args.category or row["category"] in args.category) and (not args.limit or taken[row["category"]] < args.limit):
+        if (not args.ids or row["id"] in args.ids) and (not args.category or row["category"] in args.category) and (not args.limit or taken[row["category"]] < args.limit):
             taken[row["category"]] += 1
             rows.append(row)
     done = []

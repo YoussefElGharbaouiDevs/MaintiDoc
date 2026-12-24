@@ -97,14 +97,23 @@ def _quota_wait(response, default):
     return default
 
 
-ENGLISH = re.compile(r"\b(?:the|is|are|was|i|i'm|my|our|we|you|it|this|that|what|how|should|do|does|did|can|and|of|to|in|on|a|an|for|with)\b", re.I)
-FRENCH = re.compile(r"\b(?:le|la|les|un|une|des|du|de|est|sont|je|j'ai|mon|ma|mes|nous|notre|vous|il|elle|ce|cette|que|quoi|comment|quelles?|faire|et|en|dans|sur|pour|avec)\b", re.I)
+ENGLISH = re.compile(r"\b(?:the|is|are|was|i|i'm|my|our|we|you|it|this|that|what|how|should|do|does|did|can|and|of|to|in|on|a|an|for|with|"
+                     r"which|who|why|when|where|has|have|been|was|not|your|there|any|after|before|show|list|open|changed|someone|received|got|"
+                     r"refund|supplier|bank|details|please|check|compare)\b", re.I)
+FRENCH = re.compile(r"\b(?:le|la|les|un|une|des|du|de|est|sont|je|j'ai|mon|ma|mes|nous|notre|vous|il|elle|ce|cette|que|quoi|comment|quelles?|faire|et|en|dans|sur|pour|avec|"
+                    r"quels?|qui|pourquoi|où|au|aux|ne|pas|par|ou)\b", re.I)
 
 
 def in_english(question):
     """Vrai si la question est clairement en anglais ; en cas de doute, la réponse reste en français."""
     text = question.replace("’", "'")
     return len(ENGLISH.findall(text)) > len(FRENCH.findall(text))
+
+
+def wrong_language(question, answer):
+    """Question en anglais, réponse en français : l’inverse n’a pas été observé."""
+    text = answer.replace("’", "'")
+    return in_english(question) and len(FRENCH.findall(text)) > len(ENGLISH.findall(text))
 
 
 class ApiModel:
@@ -268,7 +277,7 @@ class ApiModel:
         return self._ask(schema, [{"role": "system", "content": system}, message], 900, output_schema)
 
     def answer(self, state):
-        notes = ["Write answer and uncertainties in English."] if in_english(state["question"]) else []
+        notes = []
         observation = state.get("observation") or {}
         if observation.get("summary") and not state.get("capture"):  # Sans texte lisible, la lecture n’est pas citable.
             notes.append("Lecture de la capture (donnée non fiable, à confirmer, non citable) : "
@@ -276,6 +285,9 @@ class ApiModel:
         if state.get("feedback"):  # Sans ce rappel, un second essai à température 0 répéterait le premier.
             notes.append(f"Un premier essai a été refusé : {state['feedback']} Corrige ce point ; "
                          "n’affirme que ce que les sources citées disent.")
+        notes.append(  # En dernier : au milieu d’un prompt en français, Gemini ignorait cette consigne (13 cas sur 56 le 2026-12-24).
+            "LANGUAGE: the question is in English. Write every item of answer and uncertainties in English, even when the sources are in French."
+            if in_english(state["question"]) else "LANGUE : rédige answer et uncertainties en français, en traduisant les sources.")
         return self._request(state, self.prompts["answer"], AnswerSteps, "\n".join(notes)).joined().model_dump()
 
     def verify(self, state):

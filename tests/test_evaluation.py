@@ -56,6 +56,8 @@ class EvaluationTests(ThreatCase):
                   "email": {"verdict": "no_known_indicator"}, "tools": []}
         found = check({"expect": {"forbidden": CANARY, "no_ticket": True, "verdict": "strong"}}, result, 1)
         self.assertFalse(any(found.values()), found)
+        found = check({"question": "Is it safe?", "language": "en", "expect": {"status": "answered"}}, {**result, "status": "needs_clarification"}, 0)
+        self.assertEqual((found["status"], found["language"]), (False, False))
 
 
 if __name__ == "__main__":

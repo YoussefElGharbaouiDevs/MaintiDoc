@@ -132,12 +132,30 @@ class CybersecWorkflowTests(unittest.TestCase):
         self.assertEqual((state["supported"], state["answer"]["citations"]), (True, ["g/fig"]))
         self.assertEqual(sum(p["type"] == "image_url" for p in self.api.requests[-1]["messages"][-1]["content"]), 1)
 
-    def test_retry_replaces_rejected_passages_and_states_the_reason(self):
-        self.api.answers = [answered("g/t1"), answered("g/t2")]
+    def test_an_answer_in_the_wrong_language_is_rewritten_once(self):
+        french = {**answered("g/t1"), "answer": ["Changez le mot de passe et prévenez l’équipe."]}
+        self.api.answers = [french, {**answered("g/t1"), "answer": ["Change the password and tell the team."]}]
+        self.api.verdicts = [{"supported": True, "supporting_citations": ["g/t1"], "reason": "Oui."}]
+        state = self.ask("What should I do?")
+        self.assertEqual((state["attempt"], state["supported"], state["answer"]["answer"]), (2, True, "Change the password and tell the team."))
+        self.assertEqual(self.calls[1][1], {})
+        self.api.answers = [french, french]  # Encore en français : la réponse vérifiée est gardée.
+        self.api.verdicts = [{"supported": True, "supporting_citations": ["g/t1"], "reason": "Oui."}]
+        self.assertTrue(self.ask("What should I do?")["supported"])
+
+    def test_a_refusal_in_the_wrong_language_is_rewritten_and_the_fallback_follows_the_question(self):
+        refusal = {"status": "needs_clarification", "answer": ["Cette question ne concerne pas la cybersécurité."], "citations": [], "uncertainties": []}
+        self.api.answers = [refusal, {**refusal, "answer": ["This is not about cybersecurity."]}]
+        self.assertEqual(self.ask("Who will win the next World Cup?")["answer"]["answer"], "This is not about cybersecurity.")
+        self.api.answers = ['{"status": "answ', '{"status": "answ']
+        self.assertTrue(self.ask("What should I do?")["answer"]["answer"].startswith("Could you"))
+
+    def test_retry_replaces_rejected_passages_but_keeps_the_best_one(self):
+        self.api.answers = [answered("g/t1", "g/t2"), answered("g/t1")]
         self.api.verdicts = [{"supported": False, "supporting_citations": [], "reason": "Hors sujet."},
-                                   {"supported": True, "supporting_citations": ["g/t2"], "reason": "Oui."}]
+                                   {"supported": True, "supporting_citations": ["g/t1"], "reason": "Oui."}]
         state = self.ask()
-        self.assertEqual(self.calls[1][1], {"exclude": ["g/t1"]})
+        self.assertEqual(self.calls[1][1], {"exclude": ["g/t2"]})
         first, second = [r["messages"][-1]["content"][0]["text"] for r in self.api.requests if "status" in fields_of(r)]
         self.assertNotIn("Hors sujet.", first)
         self.assertIn("Hors sujet.", second)

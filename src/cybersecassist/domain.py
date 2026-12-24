@@ -49,6 +49,7 @@ class Ui(Strict):
     visual_placeholder: str = ""
     photo_label: str
     clarification: str
+    clarification_en: str = ""  # Vide : le texte français sert aussi aux questions en anglais.
 
 
 class Prompts(Strict):
