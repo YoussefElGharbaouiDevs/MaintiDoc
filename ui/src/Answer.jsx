@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { call, day, when } from "./api.js";
 import Icon from "./icons.jsx";
 import { Confirm, Dot, Empty, FILL, Fold, LEVELS, Notice, useAction } from "./parts.jsx";
+import { read, reading, script, stopReading, wasSpoken } from "./voice.js";
 
 const TOOLS = { check_kev: "Catalogue CISA KEV", lookup_cve: "Fiche NVD", get_epss: "Score EPSS", check_url: "Contrôle des liens", check_asset_exposure: "Exposition de l’équipement", get_incident_history: "Incidents similaires", get_open_tickets: "Tickets ouverts" };
 const VERDICTS = { strong_indicators: "Plusieurs indices forts de tromperie", some_indicators: "Quelques indices à vérifier", no_known_indicator: "Aucun indice connu, ce qui ne prouve pas que le message est sûr", known_malicious: "Signalé comme malveillant", suspicious: "Suspect" };
@@ -173,7 +174,26 @@ function Evidence({ id, result }) {
   );
 }
 
-function Result({ message, onChange }) {
+function Listen({ result, auto }) {
+  const [on, setOn] = useState(false);
+  const [problem, setProblem] = useState("");
+  const play = useCallback(async () => {
+    setProblem(""); setOn(true);
+    try { await read(script(result)); } catch (e) { setProblem(e.message); }
+    setOn(false);
+  }, [result]);
+  const first = useRef(auto), start = useRef(play);
+  useEffect(() => { if (first.current) start.current(); return stopReading; }, []);
+  if (!window.speechSynthesis) return null;
+  return (
+    <>
+      <button className="plain-button" onClick={on ? stopReading : play}><Icon name={on ? "stop" : "sound"} />{on ? "Arrêter la lecture" : "Écouter"}</button>
+      {problem && <p role="status" className="w-full text-sm text-soft">{problem}</p>}
+    </>
+  );
+}
+
+function Result({ message, onChange, fresh }) {
   const { result } = message;
   const [run, { busy, error }] = useAction();
   const [copied, setCopied] = useState(false);
@@ -186,7 +206,8 @@ function Result({ message, onChange }) {
           {result.tools.length > 0 && <div className="grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]">{result.tools.map((t) => <Tool key={t.name} {...t} />)}</div>}
           {result.observation?.summary && <div className="rounded-lg bg-sunk px-4 py-3"><p className="text-sm text-soft">Lu sur la capture, à confirmer</p><p>{result.observation.summary}</p></div>}
           <div><Steps message={message} /></div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Listen result={result} auto={fresh && (reading() === "always" || (reading() === "voice" && wasSpoken(message.id)))} />
             {result.supported ? <p className="flex items-center gap-2 font-semibold"><Icon name="check" className="text-act" />Vérifiée avec ses sources</p>
               : <p className="flex items-center gap-2 font-semibold text-alarm"><Icon name="warn" />Non confirmée par les sources</p>}
             <button className="quiet-button" onClick={copy}><Icon name="copy" size={18} />{copied ? "Copié" : "Copier"}</button>
@@ -210,6 +231,7 @@ function Result({ message, onChange }) {
 export default function Answer({ message, onChange }) {
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState("");
+  const fresh = useRef(["waiting", "running"].includes(message?.status)); // Rouvrir une ancienne réponse ne la lit pas.
   if (!message) return <div className="mx-auto max-w-3xl p-8"><Empty title="Demande introuvable">Elle a peut-être été supprimée. <a className="text-link" href="#demander">Faire une nouvelle demande</a></Empty></div>;
   const { request, status } = message;
   const remove = async () => {
@@ -227,7 +249,7 @@ export default function Answer({ message, onChange }) {
         {["done", "failed"].includes(status) && <button className="quiet-button" aria-label="Supprimer cette demande" title="Supprimer cette demande" onClick={() => setAsking(true)}><Icon name="trash" /></button>}
       </div>
       {problem && <div className="mt-4"><Notice error>{problem}</Notice></div>}
-      {status === "done" ? <Result message={message} onChange={onChange} />
+      {status === "done" ? <Result message={message} onChange={onChange} fresh={fresh.current} />
         : status === "failed" ? <div className="mt-8 space-y-4"><Notice error>{message.stage}</Notice><a className="plain-button" href="#demander">Faire une nouvelle demande</a></div>
           : <Progress message={message} />}
       {asking && <Confirm title="Supprimer cette demande ?" action="Supprimer" onConfirm={remove} onClose={() => setAsking(false)}>La question et la réponse seront effacées définitivement. Un signalement déjà transmis est conservé.</Confirm>}

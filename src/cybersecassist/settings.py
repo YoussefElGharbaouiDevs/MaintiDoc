@@ -19,6 +19,7 @@ PREFIX, LEGACY_PREFIX = "CYBERSEC_", "MAINTIDOC_"
 DEFAULT_MODEL = "qwen/qwen3.8-27b"  # Poids ouverts, lit les images ; hébergé par Groq.
 DEFAULT_API_URL = "https://api.groq.com/openai/v1"
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"  # Poids fermés ; version stable, raisonnement minimal par défaut.
+DEFAULT_SPEECH_MODEL = "whisper-large-v3"  # Poids ouverts ; transcrit les questions orales, chez Groq.
 GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/openai"  # Même format de requête que Groq.
 DEFAULT_PROVIDERS = "groq,gemini"
 BASE_RERANKER = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
@@ -64,6 +65,10 @@ def tessdata_dir():
 
 def model_name():
     return env("MODEL", DEFAULT_MODEL)
+
+
+def speech_model():
+    return env("SPEECH_MODEL", DEFAULT_SPEECH_MODEL)
 
 
 def api_url():

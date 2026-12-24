@@ -15,6 +15,7 @@
 | Analyse statique | Un site piégé récent ou une pièce jointe au nom banal ne présente aucun indice |
 | SPF, DKIM et DMARC lus dans l’en-tête | Un message transmis hors de son serveur d’origine peut contenir un en-tête falsifié |
 | Capture d’écran | Texte lu par le modèle, sans en-têtes ni vraie destination des liens ; une image peut être truquée. Elle peut éveiller un soupçon, jamais rassurer |
+| Question dictée | Un mot mal reconnu change le sens : relire le texte avant l’envoi. Accents, bruit et arabe non mesurés |
 | Copies locales datées | Une faille ou une adresse signalée après la copie est inconnue |
 | Inventaire et historique fictifs | Aucun lien avec un parc réel |
 
@@ -30,6 +31,8 @@
 | Donnée personnelle dans une demande | Chiffrement, suppression à 30 jours, masquage dans les tickets | Noms et formats non reconnus |
 | Demande envoyée à Google (Gemini, offre gratuite) | Avertissement avant l’envoi, même masquage, service facultatif (`CYBERSEC_PROVIDERS=groq` l’écarte) | Réutilisation et relecture humaine par Google : données fictives seulement |
 | Demande envoyée à Groq | Masquage des secrets et numéros reconnus, avertissement avant l’envoi, données fictives seulement | Noms, captures et formats non reconnus partent en clair |
+| Enregistrement vocal envoyé à Groq ou à Google | Avertissement, enregistrement jamais conservé par l’application, texte relu avant l’analyse | Rien n’y est masqué : un mot de passe prononcé part en clair |
+| Réponse lue à voix haute | Bouton d’arrêt, lecture automatique réglable | Personnes à proximité |
 | Passage par Meta avec WhatsApp | Avertissement, liaison par code, pas d’approbation par ce canal | Conservation par Meta |
 | Perte de la clé | Sauvegarde décrite dans le README | Données irrécupérables |
 

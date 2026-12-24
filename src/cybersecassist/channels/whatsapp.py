@@ -13,6 +13,7 @@ from pathlib import Path
 
 import httpx
 
+from cybersecassist.agent.speech import transcribe
 from cybersecassist.api import store
 from cybersecassist.api.images import MAX_BYTES, clean_image
 from cybersecassist.security.accounts import authorize, fingerprint, open_session
@@ -24,6 +25,7 @@ GRAPH = "https://graph.facebook.com"
 CODE = re.compile(r"^\s*(?:lier|link)\s+([A-Z0-9]{8})\s*$", re.I)
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 NOTICE = f"Les messages passent par les serveurs de Meta, puis de {destinations()} (modèle) : n’envoyez ni mot de passe ni donnée confidentielle. {data_warning()}".strip()
+HEARD = "J’ai compris : « {} »\n\nL’analyse est en cours. Si ce n’est pas ce que vous avez dit, renvoyez votre question."
 HELP = ("Ce numéro n’est pas lié à un compte. Dans l’application web, ouvrez Réglages puis WhatsApp, et envoyez ici le code "
         "affiché, par exemple : LIER ABCD2345. " + NOTICE)
 
@@ -166,8 +168,14 @@ def _handle_message(path, message, client, jobs, report):
         client.send(phone, "Signalement transmis. Un analyste va le relire avant de créer le ticket." if draft
                     else "Rien à signaler : décrivez d’abord le problème, ou ce signalement est déjà transmis.")
         return
-    if kind not in ("text", "image") or (kind == "text" and not text):
-        client.send(phone, "Envoyez un texte ou une capture d’écran. Pour un fichier .eml, utilisez l’application web.")
+    if kind == "audio":
+        try:
+            text = transcribe(client.media(message["audio"]["id"]))
+        except (ValueError, RuntimeError) as exc:
+            client.send(phone, str(exc))
+            return
+    if kind not in ("text", "image", "audio") or (kind == "text" and not text):
+        client.send(phone, "Envoyez un texte, un message vocal ou une capture d’écran. Pour un fichier .eml, utilisez l’application web.")
         return
     try:
         photo = clean_image(client.media(message["image"]["id"])) if kind == "image" else None
@@ -178,5 +186,5 @@ def _handle_message(path, message, client, jobs, report):
     token = open_session(path, uid, 3600)
     authorize(path, token, "session")
     identifier = store.add(path, uid, {"question": question, "attachments": ["capture"] if photo else [], "channel": "whatsapp"})
-    client.send(phone, "Demande reçue. L’analyse peut prendre quelques minutes.")
+    client.send(phone, HEARD.format(text) if kind == "audio" else "Demande reçue. L’analyse peut prendre quelques minutes.")
     jobs.submit(identifier, token, question, None, photo, lambda outcome: client.send(phone, format_reply(outcome)))

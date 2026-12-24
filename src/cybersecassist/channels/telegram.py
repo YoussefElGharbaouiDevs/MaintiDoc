@@ -13,9 +13,11 @@ from pathlib import Path
 
 import httpx
 
+from cybersecassist.agent.reading import spoken_text, synthesize
+from cybersecassist.agent.speech import MAX_SECONDS, transcribe
 from cybersecassist.api import store
 from cybersecassist.api.images import MAX_BYTES, clean_image
-from cybersecassist.channels.whatsapp import ALPHABET, format_reply
+from cybersecassist.channels.whatsapp import ALPHABET, HEARD, format_reply
 from cybersecassist.security.accounts import authorize, fingerprint, open_session
 from cybersecassist.security.vault import seal, unseal
 from cybersecassist.settings import data_warning, destinations
@@ -146,19 +148,22 @@ class Client:
                 "link_preview_options": {"is_disabled": True},
             })
 
+    def send_voice(self, chat_id, sound):
+        self.http.post(self._url("sendVoice"), data={"chat_id": str(chat_id)}, files={"voice": ("reponse.ogg", sound, "audio/ogg")}).raise_for_status()
+
     def file_bytes(self, file_id):
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,200}", file_id or ""):
             raise ValueError("Fichier inconnu.")
         info = self._call("getFile", {"file_id": file_id})
         if int(info.get("file_size") or 0) > MAX_BYTES:
-            raise ValueError("Image trop volumineuse.")
+            raise ValueError("Fichier trop volumineux.")
         file_path = info.get("file_path") or ""
         if not file_path or ".." in file_path or file_path.startswith("/"):
             raise ValueError("Chemin de fichier refusé.")
         response = self.http.get(f"{API}/file/bot{self.config['TOKEN']}/{file_path}", timeout=30)
         response.raise_for_status()
         if len(response.content) > MAX_BYTES:
-            raise ValueError("Image trop volumineuse.")
+            raise ValueError("Fichier trop volumineux.")
         return response.content
 
     def close(self):
@@ -181,6 +186,13 @@ def handle_update(path, update, client, jobs, report):
         log.warning("Message Telegram ignoré : %s", type(exc).__name__)
 
 
+def _answer(client, chat_id, outcome, aloud):
+    """La réponse écrite d’abord : elle contient les sources et arrive même si la voix échoue."""
+    client.send(chat_id, format_reply(outcome))
+    if aloud and outcome["result"] and (sound := synthesize(spoken_text(outcome["result"]))):
+        client.send_voice(chat_id, sound)
+
+
 def _handle_message(path, message, client, jobs, report):
     chat = message["chat"]
     chat_id = chat["id"]
@@ -192,7 +204,7 @@ def _handle_message(path, message, client, jobs, report):
         sender = message.get("from") or {}
         label = f"@{sender['username']}" if sender.get("username") else (sender.get("first_name") or str(chat_id))
         if link(path, chat_id, code[1], label):
-            client.send(chat_id, "Compte lié. Posez une question ou envoyez une capture d’écran. " + NOTICE)
+            client.send(chat_id, "Compte lié. Posez une question, par écrit ou par message vocal, ou envoyez une capture d’écran. " + NOTICE)
         else:
             client.send(chat_id, "Code inconnu ou expiré. Créez-en un nouveau dans l’application web (Réglages › Telegram).")
         return
@@ -216,9 +228,17 @@ def _handle_message(path, message, client, jobs, report):
         client.send(chat_id, "Signalement transmis. Un analyste va le relire avant de créer le ticket." if draft
                     else "Rien à signaler : décrivez d’abord le problème, ou ce signalement est déjà transmis.")
         return
-    photos = message.get("photo") or []
+    photos, voice = message.get("photo") or [], message.get("voice")
+    if voice:
+        try:
+            if voice.get("duration", 0) > MAX_SECONDS:
+                raise ValueError("Le message vocal dépasse 2 minutes.")
+            text = transcribe(client.file_bytes(voice["file_id"]))
+        except (ValueError, RuntimeError) as exc:
+            client.send(chat_id, str(exc))
+            return
     if not photos and not text:
-        client.send(chat_id, "Envoyez un texte ou une capture d’écran. Pour un fichier .eml, utilisez l’application web.")
+        client.send(chat_id, "Envoyez un texte, un message vocal ou une capture d’écran. Pour un fichier .eml, utilisez l’application web.")
         return
     photo = None
     if photos:
@@ -232,8 +252,8 @@ def _handle_message(path, message, client, jobs, report):
     token = open_session(path, uid, 3600)
     authorize(path, token, "session")
     identifier = store.add(path, uid, {"question": question, "attachments": ["capture"] if photo else [], "channel": "telegram"})
-    client.send(chat_id, "Demande reçue. L’analyse est en cours…")
-    jobs.submit(identifier, token, question, None, photo, lambda outcome: client.send(chat_id, format_reply(outcome)))
+    client.send(chat_id, HEARD.format(text) if voice else "Demande reçue. L’analyse est en cours…")
+    jobs.submit(identifier, token, question, None, photo, lambda outcome: _answer(client, chat_id, outcome, bool(voice)))
 
 
 # ---------------------------------------------------------------- polling

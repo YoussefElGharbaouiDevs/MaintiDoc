@@ -625,3 +625,19 @@ React and Tailwind, served by FastAPI, no new dependency. React was kept over St
 | Data notice under the question box, always visible | Names the external services and what is not masked |
 
 Checked in a browser with fictional data and a simulated assistant: every page, light and dark, 1440 px and 390 px wide.
+
+## 23. Voice (2026-12-24)
+
+| Topic | Decision |
+|---|---|
+| Question | The browser records up to 2 minutes and converts to 16 kHz mono WAV; `agent/speech.py` sends it to Groq (`whisper-large-v3`, open weights), then to Gemini if Groq fails. Same keys |
+| Control | The text comes back into the question box to be read and corrected. After that, a spoken question follows the same path as a typed one, masking included |
+| Silence | Checked on the page's WAV before sending: on a silent file, both Whisper models and Gemini invented words ("Thank you.", "Gouvernement"). Known invented phrases are refused too |
+| Answer | Read by a voice installed on the device (Web Speech API). Online voices are excluded, as they would send the answer to another service. Automatic after a dictated question; always or never in Réglages |
+| Not used for answers | Groq's voices speak English and Arabic, not French. Gemini's speak French, but the answer would leave the machine again |
+| Telegram and WhatsApp | Voice messages from linked accounts are transcribed, and the reply starts with what was understood. On Telegram, a voice question also gets a voice message after the written answer, which keeps the sources. WhatsApp replies stay in text |
+| Voice message (`agent/reading.py`) | Made on the server by a Windows voice, then encoded as Ogg Opus with `soundfile` (BSD, 1 MB). Nothing leaves the machine to create it. Without a Windows voice for the language, on Docker for example, only the text is sent |
+| Privacy | A recording cannot be masked, and the page says so. The application never stores it |
+| Quota | 100 transcriptions per day on the free plan, counted apart from the text model (read from the API's replies) |
+
+Tried with a few synthetic voices, French and English, in Chrome: transcription in about 1 s, "CVE 2024-3400" rewritten as `CVE-2024-3400`. A generated Telegram reply (18 s of speech, made in about 3 s) was transcribed back word for word by Whisper, which also checks the Ogg format in both directions. Not tried: a real microphone, accents or noise, Arabic, a real conversation on Telegram or WhatsApp.
