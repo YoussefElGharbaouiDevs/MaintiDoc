@@ -2,13 +2,13 @@
 
 Assistant de réponse aux incidents de cybersécurité pour les employés et les analystes. Il accepte une question, un e-mail suspect (texte ou `.eml`), une capture d’écran, une adresse ou un numéro CVE, par l’application web ou WhatsApp. Il répond avec des étapes sourcées (NIST, CISA, MITRE ATT&CK, OWASP), propose une catégorie et une gravité, et prépare un ticket qu’un analyste doit approuver.
 
-L’assistant conseille ; il n’agit jamais sur un système, n’ouvre aucun lien et n’exécute aucune pièce jointe. La recherche, l’analyse des e-mails et les données restent sur la machine ; la rédaction passe par l’API de Groq (voir « Données et sécurité »). WhatsApp passe par Meta et Telegram par ses propres serveurs.
+L’assistant conseille ; il n’agit jamais sur un système, n’ouvre aucun lien et n’exécute aucune pièce jointe. La recherche, l’analyse des e-mails et les données restent sur la machine ; la rédaction passe par l’API de Groq, avec Gemini en relais si sa clé est fournie (voir « Données et sécurité »). WhatsApp passe par Meta et Telegram par ses propres serveurs.
 
 [Conception](docs/design.md) · [Limites et risques](docs/limits.md) · [Sujet du cours](docs/course/brief_v2.pdf)
 
 ## Installer et lancer (Windows)
 
-Prérequis : une [clé d’API Groq](https://console.groq.com/keys) et environ 12 Go libres. Dans PowerShell, depuis ce dossier :
+Prérequis : une [clé d’API Groq](https://console.groq.com/keys) ou [Gemini](https://aistudio.google.com/apikey) et environ 12 Go libres. Dans PowerShell, depuis ce dossier :
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File setup.ps1
@@ -16,7 +16,9 @@ powershell -ExecutionPolicy Bypass -File setup.ps1
 
 Le script installe Python et les dépendances, crée le fichier `.env`, télécharge les guides et les données de menace, crée l’entreprise fictive, construit l’index puis ouvre `http://localhost:8000`. La première indexation prend une à deux heures sur CPU ; interrompue, elle reprend au même endroit. Si `data.zip` (reranker affiné) est dans Téléchargements, il est installé.
 
-Écrire ensuite la clé dans `.env`, sur la ligne `GROQ_API_KEY=`, puis relancer l’application. Ce fichier est ignoré par Git : ne jamais partager la clé.
+Écrire ensuite la clé dans `.env`, sur la ligne `GROQ_API_KEY=` ou `GEMINI_API_KEY=`, puis relancer l’application. Ce fichier est ignoré par Git : ne jamais partager la clé.
+
+Avec les deux clés, Groq répond en premier et Gemini prend le relais dès que Groq atteint son quota, tombe en panne ou refuse la demande ; l’application revient à Groq quand son délai est passé. `CYBERSEC_PROVIDERS=gemini,groq` inverse l’ordre ; `CYBERSEC_PROVIDERS=groq` n’envoie rien à Google. Les détails de chaque réponse indiquent le modèle utilisé.
 
 Les fois suivantes : `powershell -ExecutionPolicy Bypass -File start.ps1`.
 
@@ -99,7 +101,7 @@ L’affinage est terminé : `rr1` gagne 0,031 nDCG@5 sur le modèle d’origine,
 
 ## Docker Compose
 
-Créer `.env` à partir de `.env.example` avec au moins `GROQ_API_KEY`, `CYBERSEC_DATA_KEY` et `QDRANT_API_KEY`, puis :
+Créer `.env` à partir de `.env.example` avec au moins une clé de modèle (`GROQ_API_KEY` ou `GEMINI_API_KEY`), `CYBERSEC_DATA_KEY` et `QDRANT_API_KEY`, puis :
 
 ```bash
 docker compose up -d --build
@@ -137,8 +139,9 @@ La démonstration SAN se lance en écrivant `CYBERSEC_DOMAIN=config/domains/san_
 
 ## Données et sécurité
 
-- **Envoyé à Groq** pour chaque demande : la question, la capture, l’extrait de l’e-mail, les résultats d’outils utiles et les passages des guides. Mots de passe, cartes, IBAN, numéros de téléphone, adresses (sauf le domaine) et paramètres de liens reconnus sont masqués avant l’envoi. **Ne sont pas masqués :** les noms, les mots de passe écrits sans indication et tout ce que montre une capture. N’utiliser que des données fictives.
+- **Envoyé à Groq, ou à Google si Gemini prend le relais,** pour chaque demande : la question, la capture, l’extrait de l’e-mail, les résultats d’outils utiles et les passages des guides. Mots de passe, cartes, IBAN, numéros de téléphone, adresses (sauf le domaine) et paramètres de liens reconnus sont masqués avant l’envoi. **Ne sont pas masqués :** les noms, les mots de passe écrits sans indication et tout ce que montre une capture. N’utiliser que des données fictives.
 - D’après sa documentation (lue le 2026-12-24), Groq ne conserve pas les demandes par défaut, sauf jusqu’à 30 jours pour la fiabilité et les abus ; l’option « Zero Data Retention » de la console supprime cette exception. Elle ne dit rien de l’entraînement de modèles **[à vérifier]**.
+- **Gemini, offre gratuite** (conditions lues le 2026-12-24) : Google utilise les demandes pour améliorer ses produits, des personnes peuvent les lire, et il demande de n’y envoyer aucune donnée personnelle ou confidentielle. L’offre payante exclut cet usage. Dans l’EEE, en Suisse et au Royaume-Uni, une application ouverte à des utilisateurs exige l’offre payante.
 - Demandes, brouillons, tickets et passages indexés sont chiffrés (Fernet). La clé est protégée par le compte Windows, ou fournie par `CYBERSEC_DATA_KEY`.
 - Les demandes et le journal d’accès sont supprimés après 30 jours. Le journal ne contient aucun contenu.
 - Mots de passe, cartes, IBAN et numéros de téléphone reconnus sont masqués dans les tickets.

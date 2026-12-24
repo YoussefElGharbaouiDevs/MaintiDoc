@@ -51,7 +51,7 @@ export default function Settings({ me, refresh }) {
         {!me.telegram?.enabled ? <p>Telegram n’est pas activé sur ce serveur.</p> : me.telegram.chat ? (
           <><p>Lié au compte Telegram {me.telegram.chat}.</p><button className="plain-button mt-3" disabled={busy} onClick={() => run(async () => { await call("telegram", { method: "DELETE" }); refresh(); })}>Dissocier Telegram</button></>
         ) : tgCode ? <Notice>Envoyez <strong>LIER {tgCode.code}</strong> {me.telegram.bot ? <>à <strong>@{me.telegram.bot}</strong></> : "au bot Telegram du service"}. Le code est valable {tgCode.minutes} minutes.</Notice>
-          : <><p className="max-w-[65ch]">Posez vos questions depuis Telegram (texte ou capture d’écran). Les messages passent par les serveurs de Telegram, puis de Groq : n’y envoyez ni mot de passe ni donnée confidentielle.</p><button className="main-button mt-3" disabled={busy} onClick={() => run(async () => setTgCode(await call("telegram/code", { method: "POST" })))}>Lier mon Telegram</button></>}
+          : <><p className="max-w-[65ch]">Posez vos questions depuis Telegram (texte ou capture d’écran). Les messages passent par les serveurs de Telegram, puis de {me.destinations} : n’y envoyez ni mot de passe ni donnée confidentielle. {me.data_warning}</p><button className="main-button mt-3" disabled={busy} onClick={() => run(async () => setTgCode(await call("telegram/code", { method: "POST" })))}>Lier mon Telegram</button></>}
         <Notice error>{error}</Notice>
       </section>
       <section className="border-t-2 border-ink py-6">
@@ -59,15 +59,15 @@ export default function Settings({ me, refresh }) {
         {!me.whatsapp.enabled ? <p>WhatsApp n’est pas activé sur ce serveur.</p> : me.whatsapp.phone ? (
           <><p>Lié au numéro qui finit par {me.whatsapp.phone}.</p><button className="plain-button mt-3" disabled={busy} onClick={() => run(async () => { await call("whatsapp", { method: "DELETE" }); refresh(); })}>Dissocier WhatsApp</button></>
         ) : code ? <Notice>Envoyez <strong>LIER {code.code}</strong> au numéro WhatsApp du service. Le code est valable {code.minutes} minutes.</Notice>
-          : <><p className="max-w-[65ch]">Posez vos questions depuis WhatsApp. Les messages passent par les serveurs de Meta, puis de Groq : n’y envoyez ni mot de passe ni donnée confidentielle.</p><button className="main-button mt-3" disabled={busy} onClick={() => run(async () => setCode(await call("whatsapp/code", { method: "POST" })))}>Lier mon WhatsApp</button></>}
+          : <><p className="max-w-[65ch]">Posez vos questions depuis WhatsApp. Les messages passent par les serveurs de Meta, puis de {me.destinations} : n’y envoyez ni mot de passe ni donnée confidentielle. {me.data_warning}</p><button className="main-button mt-3" disabled={busy} onClick={() => run(async () => setCode(await call("whatsapp/code", { method: "POST" })))}>Lier mon WhatsApp</button></>}
         <Notice error>{error}</Notice>
       </section>
       {me.admin && <Accounts onChange={refresh} />}
       {status && (
         <section className="border-t-2 border-ink py-6">
           <h2 className="mb-3 text-xl">Modèles et données de menace</h2>
-          <p>Modèle : {status.model}, hébergé par Groq</p>
-          {!status.model_ready && <Notice error>Aucune clé d’API : ajoutez GROQ_API_KEY dans le fichier .env, puis redémarrez l’application.</Notice>}
+          {status.models.map((m, i) => <p key={m.model}>{i ? "En relais" : "Modèle"} : {m.model}, hébergé par {m.host}</p>)}
+          {!status.models.length && <Notice error>Aucune clé d’API : ajoutez GROQ_API_KEY ou GEMINI_API_KEY dans le fichier .env, puis redémarrez l’application.</Notice>}
           <p className="[overflow-wrap:anywhere]">Reranker : {status.reranker}</p>
           {status.reranker_is_original && <Notice>Le reranker affiné est absent : la version d’origine est utilisée.</Notice>}
           <ul className="mt-3">{Object.entries(status.feeds).map(([k, f]) => <li key={k}><strong>{FEEDS[k]}</strong> : {f.available ? `${f.rows.toLocaleString("fr-FR")} entrées, copie du ${day(f.snapshot_date)}` : "à télécharger"}{f.warning ? `. ${f.warning}` : ""}</li>)}</ul>

@@ -18,7 +18,7 @@ from cybersecassist.domain import load_domain
 from cybersecassist.security.accounts import ANALYST, authorize, logout
 from cybersecassist.services.maintenance.client import call_tool
 from cybersecassist.services.maintenance.store import approve
-from cybersecassist.settings import BASE_RERANKER, api_key, data_dir, model_name as configured_model, reranker_label
+from cybersecassist.settings import BASE_RERANKER, data_dir, data_warning, destinations, providers, reranker_label
 from cybersecassist.web.accounts_ui import account_management, login_screen
 from cybersecassist.web.corpus_source import CorpusSource, label as passage_label
 from cybersecassist.web.manual_source import ManualSource
@@ -72,15 +72,15 @@ with st.sidebar:
         st.rerun()
     account_management(DATABASE, actor)
     st.header('Configuration')
-    model_name = configured_model()
-    st.text(f"Modèle (API Groq) : {model_name}")
+    model_name = ", ".join(p.model for p in providers()) or "aucun"
+    st.text(f"Modèles, par ordre d’essai : {model_name}")
     st.text(f"Reranker : {reranker_label()}")
     if not DOMAIN.corpus and reranker_label() == BASE_RERANKER:
         st.warning("Reranker affiné absent de data/models : le modèle d’origine est utilisé.")
     max_images = st.slider('Images transmises au VLM', 0, 2, 1)
-    st.caption('La question, la photo et les extraits sont envoyés à Groq. La recherche reste sur ce poste.')
-    if not api_key():
-        st.warning("Clé GROQ_API_KEY absente : la recherche fonctionne, pas la réponse.")
+    st.caption(f"La question, la photo et les extraits sont envoyés à {destinations()}. La recherche reste sur ce poste. {data_warning()}")
+    if not providers():
+        st.warning("Aucune clé d’API (GROQ_API_KEY ou GEMINI_API_KEY) : la recherche fonctionne, pas la réponse.")
 
 source = (ManualSource if DOMAIN.corpus else CorpusSource)(DOMAIN, actor, identity)
 

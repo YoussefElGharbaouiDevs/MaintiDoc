@@ -2,7 +2,8 @@
 import os
 
 os.environ["CYBERSEC_ENV_FILE"] = os.devnull  # Le .env du poste, et sa clé d’API, restent hors des tests.
-os.environ.pop("GROQ_API_KEY", None)
+for name in ("GROQ_API_KEY", "GEMINI_API_KEY"):
+    os.environ.pop(name, None)
 
 if os.name != "nt" and not (os.getenv("CYBERSEC_DATA_KEY") or os.getenv("MAINTIDOC_DATA_KEY")):
     from cryptography.fernet import Fernet

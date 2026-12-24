@@ -46,7 +46,7 @@ function App() {
         </nav>
       </header>
       <main className="flex-1">
-        {view === "demander" && <Ask />}
+        {view === "demander" && <Ask me={me} />}
         {view === "signalements" && <Reports me={me} onCount={setCount} />}
         {view === "incidents" && <Incidents me={me} />}
         {view === "reglages" && <Settings me={me} refresh={refresh} />}

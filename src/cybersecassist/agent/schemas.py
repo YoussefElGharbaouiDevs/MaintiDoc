@@ -1,9 +1,14 @@
 """Sorties structurées et état du graphe."""
-from typing import Literal, TypedDict
+from typing import Annotated, Literal, TypedDict
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
 
 from cybersecassist.analysis.severity import CATEGORIES, IMPACTS, SCOPES
+
+
+def clipped(limit):
+    """Texte coupé à la limite plutôt que refusé : Gemini n’applique pas maxLength, et ces champs ne sont pas la réponse."""
+    return Annotated[str, BeforeValidator(lambda v: v[:limit] if isinstance(v, str) else v), Field(max_length=limit)]
 
 
 class Answer(BaseModel):
@@ -25,13 +30,13 @@ class AnswerSteps(Answer):
 class Verdict(BaseModel):
     supported: bool
     supporting_citations: list[str] = Field(max_length=4)
-    reason: str = Field(max_length=600)
+    reason: clipped(600)
 
 
 class Observation(BaseModel):
     """Lecture d’une capture : sert à chercher, jamais de preuve."""
-    visible_text: str = Field(max_length=2000)
-    summary: str = Field(max_length=400)
+    visible_text: clipped(2000)
+    summary: clipped(400)
 
 
 class Intent(BaseModel):

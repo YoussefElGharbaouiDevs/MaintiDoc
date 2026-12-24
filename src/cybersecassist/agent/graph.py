@@ -207,7 +207,8 @@ def build_graph(search, model, tool, *, allow_reads=True, allow_ticket=True, rea
         return {"ticket": tool(service.create, {**state["draft"], "approval_token": token})}
 
     graph = StateGraph(State)
-    for name, node in [("observe", observe), ("intent", intent), ("plan", plan), ("read", read), ("retrieve", retrieve), ("generate", generate), ("verify", verify),
+    for name, node in [("observe", observe), ("intent", intent), ("plan", plan), ("read", read), ("retrieve", retrieve), ("generate", generate),
+                       ("verify", lambda s: {**verify(s), "versions": getattr(model, "versions", {})}),  # Modèles réellement utilisés.
                        ("draft", draft), ("approval", approval),
                        ("clarification", lambda s: {"answer": clarify(s["reason"])})]:
         graph.add_node(name, node)

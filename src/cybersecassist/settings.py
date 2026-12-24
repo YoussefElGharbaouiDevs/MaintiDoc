@@ -1,5 +1,6 @@
 """Chemins du projet et variables d’environnement, lus en un seul endroit."""
 import os
+from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -17,6 +18,9 @@ DEFAULT_DOMAIN_FILE = CONFIG_DIR / "domains" / "cybersec.yaml"
 PREFIX, LEGACY_PREFIX = "CYBERSEC_", "MAINTIDOC_"
 DEFAULT_MODEL = "qwen/qwen3.8-27b"  # Poids ouverts, lit les images ; hébergé par Groq.
 DEFAULT_API_URL = "https://api.groq.com/openai/v1"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"  # Poids fermés ; version stable, raisonnement minimal par défaut.
+GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/openai"  # Même format de requête que Groq.
+DEFAULT_PROVIDERS = "groq,gemini"
 BASE_RERANKER = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
 FINETUNED_RERANKER = "reranker-rr1-20261219T165929Z"  # Dossier de data/models/ retenu après évaluation (§12).
 
@@ -62,16 +66,47 @@ def model_name():
     return env("MODEL", DEFAULT_MODEL)
 
 
-def api_key():
-    return (os.getenv("GROQ_API_KEY") or "").strip()
-
-
 def api_url():
     """Adresse compatible avec l’API de Groq ; HTTPS exigé hors de la machine, car la clé et les demandes y circulent."""
     url = env("API_URL", DEFAULT_API_URL).rstrip("/")
     if urlsplit(url).scheme != "https" and urlsplit(url).hostname not in {"localhost", "127.0.0.1", "::1"}:
         raise ValueError("L’adresse de l’API du modèle doit utiliser HTTPS.")
     return url
+
+
+@dataclass(frozen=True)
+class Provider:
+    """Un service qui héberge un modèle. La clé n’apparaît pas quand l’objet est affiché."""
+    name: str
+    label: str
+    key_name: str
+    model_setting: str
+    url: str
+    model: str
+    key: str = field(repr=False)
+
+
+def providers():
+    """Services dont la clé est présente, dans l’ordre d’essai de CYBERSEC_PROVIDERS. Un service absent de la liste ne reçoit rien."""
+    names = [n.strip().lower() for n in env("PROVIDERS", DEFAULT_PROVIDERS).split(",") if n.strip()]
+    if unknown := set(names) - {"groq", "gemini"}:
+        raise ValueError(f"CYBERSEC_PROVIDERS : service inconnu ({', '.join(sorted(unknown))}). Choix possibles : groq, gemini.")
+    known = {"groq": lambda key: Provider("groq", "Groq", "GROQ_API_KEY", "CYBERSEC_MODEL", api_url(), model_name(), key),
+             "gemini": lambda key: Provider("gemini", "Google (Gemini)", "GEMINI_API_KEY", "CYBERSEC_GEMINI_MODEL", GEMINI_API_URL,
+                                            env("GEMINI_MODEL", DEFAULT_GEMINI_MODEL), key)}
+    keys = {name: (os.getenv(f"{name.upper()}_API_KEY") or "").strip() for name in known}
+    return [known[name](keys[name]) for name in dict.fromkeys(names) if keys[name]]
+
+
+def destinations():
+    """Services qui peuvent recevoir une demande, tels qu’annoncés aux utilisateurs."""
+    return " ou ".join(p.label for p in providers()) or "Groq"
+
+
+def data_warning():
+    """Conditions de Google lues le 2026-12-24 : l’offre gratuite sert à améliorer ses produits, avec relecture humaine possible."""
+    return ("Avec l’offre gratuite de Gemini, Google peut réutiliser les demandes et les faire relire par des personnes."
+            if any(p.name == "gemini" for p in providers()) else "")
 
 
 def reranker_name():
