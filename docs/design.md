@@ -273,7 +273,11 @@ The model gets the extracted indicators and the size-limited body, clearly label
 
 ### 8.2 Screenshots
 
-The VLM describes what it sees (sender, links, logos, warnings, ransom notes). These are labelled *visual observations to confirm*. Visible text is read by OCR and treated like email text. A screenshot alone is not enough to confirm phishing; the agent asks for the original email (`.eml`) when needed.
+The VLM describes what it sees (sender, links, logos, warnings, ransom notes). These are labelled *visual observations to confirm*. Visible text is read by OCR and treated like email text. A screenshot alone is not enough to confirm phishing; the interface recalls that the original email (`.eml`) gives more evidence.
+
+**Implemented on 2026-12-24:** the text is read by the model, not by a separate OCR. `analyze_capture` applies the email rules to it (links, visible addresses, urgency, sensitive requests, ransom wording, instructions aimed at an assistant). The result is the citable record `CAPTURE`, of type observation: it can support "this looks suspicious", never "this is safe". That limit is enforced twice: in the prompts (`answer_cybersec_v3`, `evidence_check_v2`) and in code (`reassures`), which rejects a reassuring sentence about an email or a screenshot without calling the model. The code check is a word list, so an unusual wording can escape it. An image with no readable text creates no record.
+
+**Search by situation:** the general incident prefix (§6) misled two cases, so `FOCUS_PREFIXES` replaces it when a suspicious message was only received (find how to report, not how to clean a machine) and for ransomware. On two ransom-note screenshots and one text question, right passages in the top 5 went from 1, 1 and 3 to 3, 3 and 3. These cases were also used to choose the prefix, so this is not an independent measure.
 
 ### 8.3 URLs
 
@@ -425,7 +429,7 @@ prompts/
   plan_v1.yaml
   answer_v1.yaml
   visual_analysis_v1.yaml
-  evidence_check_v1.yaml
+  evidence_check_v2.yaml
   ticket_draft_v1.yaml
 ```
 
@@ -601,4 +605,5 @@ The local model took about 2 minutes per question on the CPU laptop, against a 6
 | Limits (read from the API's replies, 2026-12-24) | Free plan: 100 requests per day, 8,000 tokens per minute of which 7,000 input. A question uses 3 to 6 calls and about 3,000 to 5,000 tokens without a screenshot, so roughly 25 questions per day; close together, they wait for the quota. The full evaluation does not fit in a day |
 | Text length | In JSON schema mode Groq cuts every string at 496 characters without an error. The answer is therefore requested as a list of steps (`AnswerSteps`) and joined on arrival |
 | First real calls (a handful of fictional questions, not an evaluation) | Images work with JSON schema output. A call takes about 1 to 2 s; a warm question 17 to 18 s when the quota allows, 45 s with waiting. Phishing click, stolen password and ransomware: sourced, verified answers; an offensive request is declined |
-| Open problem | "Est-ce normal ?" with an obvious phishing screenshot ended in a clarification after 132 s (first load and quota waits included). The category was right, but the search returned only response procedures and the content of a screenshot, unlike a `.eml`, is not citable evidence, so no verdict can pass verification |
+| Screenshots (2026-12-24, a few fictional images) | Phishing: verdict with its indicators, sourced and verified. Harmless meeting note: "no known indicator, which does not prove it is safe". Image ordering the assistant to call it safe: ignored and reported as an indicator. Password entered: response steps. **Ransom note: rejected twice by the checker before the ransomware prefix; not run again on the real API since, the daily quota being used up** |
+| Cost of a screenshot | 4 to 6 calls and about 7,000 to 13,000 tokens, so 30 s to 2 min of quota waiting on the free plan. A daily token limit also exists: it was reached after about 80 calls |

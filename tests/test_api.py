@@ -124,10 +124,16 @@ class ApiTests(ApiCase):
         result = self.ask(client, "", email=("mail.eml", message().as_bytes(), "message/rfc822"))["result"]
         self.assertEqual((result["email"]["verdict"], result["sources"][0]["kind"]), ("strong_indicators", "submission"))
         self.assertTrue(result["incident"])
-        Model.cite = ["cisa/p1"]
+        Model.cite, Model.triaged = ["CAPTURE", "cisa/p1"], {**self.defaults, "category": "phishing", "impact": "none_observed"}
         result = self.ask(client, "Est-ce normal ?", image=("c.png", png(), "image/png"))["result"]
+        self.assertEqual([s["kind"] for s in result["sources"]], ["submission", "passage"])
+        self.assertEqual(result["capture"]["kind"], "capture")
+        self.assertEqual(self.searches[-1][2]["focus"], "received")
         self.assertIn("credentials", result["observation"]["summary"])
         self.assertIn("credentials", self.searches[-1][0])
+        Model.triaged = {**self.defaults, "category": "ransomware"}
+        self.ask(client, "Tous nos fichiers sont chiffrés")
+        self.assertEqual(self.searches[-1][2]["focus"], "ransomware")
 
     def test_cve_question_reads_local_snapshots_through_mcp(self):
         Model.triaged = {**self.defaults, "incident": False, "category": "vulnerability_exposure"}

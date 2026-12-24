@@ -29,7 +29,7 @@ Le premier compte créé depuis la machine devient administrateur et analyste du
 ## Fonctionnement
 
 1. **Analyse statique** (`analysis/`) : en-têtes, liens, pièces jointes (nom, taille, empreinte), texte caché, consignes adressées à l’assistant.
-2. **Lecture de la capture** par le modèle, si une image est jointe.
+2. **Lecture de la capture** par le modèle, si une image est jointe. Le texte lu passe par les mêmes règles que l’e-mail et peut être cité comme observation à confirmer. Une réponse qui présente un message comme sûr est refusée par le code.
 3. **Tri** : incident ou question, catégorie, impact, étendue. La gravité vient d’une grille fixe (`analysis/severity.py`), jamais du modèle.
 4. **Outils MCP** (`services/incidents/server.py`) choisis par des règles : NVD, KEV, EPSS, adresses, exposition d’un équipement, historique, tickets ouverts.
 5. **Recherche** hybride dans les guides et reclassement (`knowledge/hybrid.py`).

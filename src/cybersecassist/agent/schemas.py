@@ -19,7 +19,7 @@ class AnswerSteps(Answer):
     answer: list[str] = Field(min_length=1, max_length=6)
 
     def joined(self):
-        return Answer(**{**self.model_dump(), "answer": "\n".join(step.strip() for step in self.answer if step.strip())})
+        return Answer(**{**self.model_dump(), "answer": "\n".join(filter(None, (step.strip(" >\n") for step in self.answer)))})
 
 
 class Verdict(BaseModel):
@@ -61,6 +61,7 @@ class State(TypedDict, total=False):
     incident: bool
     triage: dict
     submission: dict
+    capture: dict | None
     reads: list[str]
     want_ticket: bool
     attempt: int

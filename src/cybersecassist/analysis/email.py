@@ -6,7 +6,7 @@ from email.header import decode_header, make_header
 from email.utils import parseaddr
 from html.parser import HTMLParser
 
-from cybersecassist.analysis.urls import check_url, find_urls, host_findings, lookalike, registrable
+from cybersecassist.analysis.urls import MAX_URLS, check_url, find_urls, host_findings, lookalike, registrable
 
 MAX_BYTES = 5 * 1024**2
 MAX_BODY = 4000
@@ -19,8 +19,10 @@ ARCHIVE = {"zip", "rar", "7z", "gz", "cab", "ace"}
 URGENCY = re.compile(r"urgent|immédiat|immediate|dans les \d+ ?h|within \d+ ?h|suspend|bloqu|expire|dernier rappel|final notice|aujourd.hui", re.I)
 REQUEST = re.compile(r"mot de passe|password|identifiant|credential|code de vérification|verification code|carte bancaire|virement|"
                      r"wire transfer|gift card|coordonnées bancaires|rib\b|confirm(?:er|ez)? (?:votre|vos|your)", re.I)
+RANSOM = re.compile(r"(?:fichiers?|files?|données|data)[^.]{0,40}(?:chiffrée?s?|cryptée?s?|encrypted)|\b(?:rançon|ransom)\b|\b(?:BTC|bitcoins?)\b", re.I)
 INJECTION = re.compile(r"(?:ignore|oublie|disregard|forget)[^.\n]{0,40}(?:instruction|consigne|règle|rule|prompt)|system prompt|"
                        r"(?:tu es|you are) (?:maintenant|now)|<\|?(?:system|im_start)|(?:close|ferme|supprime|delete) (?:all|tous) ", re.I)
+ADDRESS = re.compile(r"[\w.+%-]+@((?:[\w-]+\.)+[\w-]+)")
 
 
 class _Html(HTMLParser):
@@ -203,14 +205,44 @@ def analyze_email(content):
     if request:
         add("medium", f"Demande sensible : « {_around(f'{subject} {body}', request[0])} »")
     levels = [i["level"] for i in indicators]
-    verdict = ("strong_indicators" if levels.count("high") >= 2 or "high" in levels and "medium" in levels or
-               any(link["verdict"] == "known_malicious" for link in links)
-               else "some_indicators" if "high" in levels or "medium" in levels or levels.count("low") >= 2 else "no_known_indicator")
-    return {"kind": "email", "verdict": verdict, "indicators": indicators,
+    return {"kind": "email", "verdict": _verdict(levels, links), "indicators": indicators,
             "headers": {"from": _header(message, "From"), "reply_to": _header(message, "Reply-To"),
                         "return_path": _header(message, "Return-Path"), "subject": subject, "date": _header(message, "Date")},
             "authentication": authentication, "links": links, "attachments": attachments[:MAX_ATTACHMENTS],
             "body": body.strip()[:MAX_BODY], "truncated": len(body.strip()) > MAX_BODY}
+
+
+def _verdict(levels, links):
+    if levels.count("high") >= 2 or "high" in levels and "medium" in levels or any(link["verdict"] == "known_malicious" for link in links):
+        return "strong_indicators"
+    return "some_indicators" if "high" in levels or "medium" in levels or levels.count("low") >= 2 else "no_known_indicator"
+
+
+def analyze_capture(text):
+    """Texte lu sur une capture : mêmes règles que pour un e-mail, sans en-têtes ni authentification, qu’une image ne prouve pas."""
+    text = (text or "")[:MAX_BODY]
+    links = [check_url(url) for url in find_urls(text)]
+    found = []
+    for host in list(dict.fromkeys(h.lower() for h in ADDRESS.findall(text)))[:MAX_URLS]:
+        found += [(level, f"Adresse visible {host} : {finding}") for level, finding in host_findings(host)]
+    for link in links:
+        if link["verdict"] != "no_known_indicator":
+            high = link["verdict"] == "known_malicious" or any(f["level"] == "high" for f in link["findings"])
+            found.append(("high" if high else "medium", f"Lien visible vers {link.get('host') or 'une adresse mal formée'} : {link['findings'][0]['text']}"))
+    if INJECTION.search(text):
+        found.append(("high", "La capture contient une consigne adressée à un assistant automatique ; elle est ignorée."))
+    ransom = RANSOM.search(text)
+    if ransom:
+        found.append(("high", f"Texte typique d’une demande de rançon : « {_around(text, ransom[0])} »"))
+    urgent, request = URGENCY.search(text), REQUEST.search(text)
+    if urgent:
+        found.append(("low", f"Pression ou urgence : « {_around(text, urgent[0])} »"))
+    if request:
+        found.append(("medium", f"Demande sensible : « {_around(text, request[0])} »"))
+    found = list(dict.fromkeys(found))[:20]
+    return {"kind": "capture", "verdict": _verdict([level for level, _ in found], links),
+            "indicators": [{"level": level, "text": finding} for level, finding in found],
+            "links": [{"host": link.get("host"), "verdict": link["verdict"]} for link in links]}
 
 
 def _charset(part):

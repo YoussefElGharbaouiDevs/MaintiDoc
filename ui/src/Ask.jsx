@@ -113,8 +113,16 @@ function Tool({ name, result }) {
   );
 }
 
+function Indicators({ items }) {
+  return (
+    <ul className="mt-2 space-y-2">
+      {items.map((i) => <li key={i.text} className="flex gap-3"><span className={`mt-1.5 size-3 shrink-0 ${MARK[i.level]}`} aria-hidden="true" /><span className="[overflow-wrap:anywhere]">{i.text}</span></li>)}
+    </ul>
+  );
+}
+
 function Evidence({ id, result }) {
-  const { email } = result;
+  const { email, capture } = result;
   return (
     <aside aria-label="Preuves" className="lg:border-l-2 lg:border-ink lg:pl-6">
       <h3 className="text-lg">Ce qui appuie la réponse</h3>
@@ -124,9 +132,15 @@ function Evidence({ id, result }) {
           <h3 className="text-lg">L’e-mail transmis</h3>
           <p className="mt-1 font-semibold">{VERDICTS[email.verdict]}</p>
           <p className="[overflow-wrap:anywhere]">De : {email.headers.from || "inconnu"}</p>
-          <ul className="mt-2 space-y-2">
-            {email.indicators.map((i) => <li key={i.text} className="flex gap-3"><span className={`mt-1.5 size-3 shrink-0 ${MARK[i.level]}`} aria-hidden="true" /><span className="[overflow-wrap:anywhere]">{i.text}</span></li>)}
-          </ul>
+          <Indicators items={email.indicators} />
+        </div>
+      )}
+      {capture && (
+        <div className="mt-4">
+          <h3 className="text-lg">La capture transmise</h3>
+          <p className="mt-1 font-semibold">{VERDICTS[capture.verdict]}</p>
+          <p className="text-sm">Texte lu par le modèle, à confirmer. L’e-mail d’origine (.eml) donne plus d’indices.</p>
+          <Indicators items={capture.indicators} />
         </div>
       )}
       {result.tools.length > 0 && <div className="mt-4"><h3 className="mb-2 text-lg">Données consultées</h3>{result.tools.map((t) => <Tool key={t.name} {...t} />)}</div>}

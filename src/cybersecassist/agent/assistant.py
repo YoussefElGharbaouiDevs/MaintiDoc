@@ -7,6 +7,7 @@ from langsmith import tracing_context
 from cybersecassist.agent.graph import UNKNOWN, build_graph
 from cybersecassist.agent.model import ApiModel, sources
 from cybersecassist.analysis import submission
+from cybersecassist.analysis.email import analyze_capture
 from cybersecassist.analysis.severity import CATEGORIES, propose
 from cybersecassist.security.accounts import ANALYST, authorize
 from cybersecassist.services.mcp import INCIDENTS, call_tools
@@ -82,9 +83,10 @@ class Assistant:
             severity = propose(triage["category"], triage["impact"], triage["scope"], kev_listed=listed,
                                internet_facing=facts.get("check_asset_exposure", {}).get("internet_facing", False),
                                exfiltration=triage["category"] == "data_leak" and triage["impact"] == "significant")
+        capture = analyze_capture(state["observation"].get("visible_text")) if state.get("capture") else None
         answer, available = state["answer"], sources(state)
         cited = [r for ref in answer["citations"] for r in available if r["id"] == ref]
-        indicators = [i["text"] for i in (email or {}).get("indicators", [])]
+        indicators = [i["text"] for found in (email, capture) if found for i in found["indicators"]]
         text = _tidy(answer["answer"], [r["id"] for r in available])
         subject = (email or {}).get("headers", {}).get("subject") or state["question"]
         return {
@@ -95,7 +97,7 @@ class Assistant:
             "consulted": [_source(r) for r in available if r["id"] not in answer["citations"]],
             "figures": [{"id": r["id"], "source_id": r.get("source_id"), "image": r.get("image"), "caption": r.get("text", "")[:200],
                          "page": r.get("page"), "title": r.get("title", "")} for r in state["search"]["images"]],
-            "email": email, "tools": [{"name": n, "result": r} for n, r in facts.items()], "observation": state.get("observation") or None,
+            "email": email, "capture": capture, "tools": [{"name": n, "result": r} for n, r in facts.items()], "observation": state.get("observation") or None,
             "versions": getattr(model, "versions", {}), "seconds": round(seconds, 1),
             "draft": {"title": f"{CATEGORIES[triage['category']]} : {' '.join(subject.split())}"[:160], "category": triage["category"],
                       "severity": severity["level"] if severity else "low",

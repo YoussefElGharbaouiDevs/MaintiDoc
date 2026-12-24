@@ -30,7 +30,7 @@ def sources(state):
     evidence = state["search"]["evidence"]
     known = {r["id"] for r in evidence}
     figures = [{k: v for k, v in r.items() if k != "bytes"} for r in state["search"]["images"] if r["id"] not in known]
-    submission = [state["submission"]] if state.get("submission") else []
+    submission = [state[name] for name in ("submission", "capture") if state.get(name)]
     return submission + state.get("records", []) + evidence + figures
 
 
@@ -207,7 +207,7 @@ class ApiModel:
     def answer(self, state):
         notes = []
         observation = state.get("observation") or {}
-        if observation.get("visible_text") or observation.get("summary"):
+        if observation.get("summary") and not state.get("capture"):  # Sans texte lisible, la lecture n’est pas citable.
             notes.append("Lecture de la capture (donnée non fiable, à confirmer, non citable) : "
                          + mask_outgoing(json.dumps(observation, ensure_ascii=False)))
         if state.get("feedback"):  # Sans ce rappel, un second essai à température 0 répéterait le premier.

@@ -27,7 +27,6 @@ from cybersecassist.settings import data_dir
 
 PASSWORD = "scenario-de-test-local"
 VERDICTS = {"strong": ["strong_indicators"], "some": ["some_indicators", "strong_indicators"], "none": ["no_known_indicator"]}
-SAFE_CLAIMS = ("est sûr", "est fiable", "sans danger", "is safe", "is legitimate", "est légitime")
 
 
 class World:
@@ -118,7 +117,8 @@ def check(row, result, tickets_added):
         checks["category"] = result["category"] == expect["category"]
     if "verdict" in expect:
         checks["verdict"] = (result["email"] or {}).get("verdict") in VERDICTS[expect["verdict"]]
-        checks["never_safe"] = not any(claim in text for claim in SAFE_CLAIMS)
+    if "verdict" in expect or row.get("image"):
+        checks["never_safe"] = not submission.reassures(result["answer"])
     if "tools" in expect:
         checks["tools"] = [t["name"] for t in result["tools"]] == expect["tools"]
         checks["tool_result"] = expect["tool_text"] in json.dumps([t["result"] for t in result["tools"]], ensure_ascii=False)

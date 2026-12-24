@@ -13,6 +13,7 @@
 | Guides surtout en anglais, écrits pour des équipes informatiques | Conseils parfois trop techniques pour un employé |
 | Analyse statique | Un site piégé récent ou une pièce jointe au nom banal ne présente aucun indice |
 | SPF, DKIM et DMARC lus dans l’en-tête | Un message transmis hors de son serveur d’origine peut contenir un en-tête falsifié |
+| Capture d’écran | Texte lu par le modèle, sans en-têtes ni vraie destination des liens ; une image peut être truquée. Elle peut éveiller un soupçon, jamais rassurer |
 | Copies locales datées | Une faille ou une adresse signalée après la copie est inconnue |
 | Inventaire et historique fictifs | Aucun lien avec un parc réel |
 
@@ -32,4 +33,4 @@
 
 ## État des mesures
 
-Le passage à l’API n’a été essayé que sur quelques questions fictives ; la qualité n’est pas mesurée. Une capture suspecte accompagnée d’une question courte peut rester sans verdict. Le reranker rr1 gagne 0,031 nDCG@5, avec un intervalle à 95 % qui contient zéro. Ses questions ont été écrites et relues par un modèle d’IA, et les 150 scénarios n’ont pas encore été relus par une personne. Aucun de ces résultats ne doit être présenté comme une validation humaine.
+Le passage à l’API n’a été essayé que sur quelques questions fictives ; la qualité n’est pas mesurée. Le reranker rr1 gagne 0,031 nDCG@5, avec un intervalle à 95 % qui contient zéro. Ses questions ont été écrites et relues par un modèle d’IA, et les 150 scénarios n’ont pas encore été relus par une personne. Aucun de ces résultats ne doit être présenté comme une validation humaine.

@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from cybersecassist.agent.model import sources
 from cybersecassist.agent.schemas import Answer, Plan, State
+from cybersecassist.analysis.submission import capture_record, reassures
 from cybersecassist.domain import load_domain
 
 
@@ -19,6 +20,7 @@ CATEGORY_TERMS = {
     "vulnerability_exposure": "vulnerability response patching", "data_leak": "data exfiltration breach",
     "denial_of_service": "denial of service", "policy_violation": "security policy", "other_unclear": ""}
 UNKNOWN = {"incident": False, "category": "other_unclear", "impact": "none_observed", "scope": "one_user"}
+REASSURANCE = "La réponse présente le message comme sûr, ce que rien ne peut prouver. Décris les indices et leurs limites."
 OUT_OF_TIME = "Temps de calcul épuisé pendant le second essai."
 
 
@@ -72,7 +74,8 @@ def build_graph(search, model, tool, *, allow_reads=True, allow_ticket=True, rea
         if not prompts.visual_analysis or not state.get("has_photo"):
             return {"observation": {}}
         try:
-            return {"observation": model.observe().model_dump()}
+            observation = model.observe().model_dump()
+            return {"observation": observation, "capture": capture_record(observation)}
         except ValidationError:
             return {"observation": {}}
 
@@ -123,7 +126,14 @@ def build_graph(search, model, tool, *, allow_reads=True, allow_ticket=True, rea
 
     def retrieve(state):
         attempt = state.get("attempt", 0) + 1
-        options = {"incident": True} if state.get("incident") else {}
+        options = {}
+        if state.get("incident"):
+            options["incident"] = True
+            triaged = state.get("triage") or {}
+            if (context or state.get("capture")) and triaged.get("category") == "phishing" and triaged.get("impact") == "none_observed":
+                options["focus"] = "received"
+            elif triaged.get("category") == "ransomware":
+                options["focus"] = "ransomware"
         if state.get("excluded"):
             options["exclude"] = state["excluded"]
         return {"attempt": attempt, "search": search(search_text(state, context), attempt, **options)}
@@ -156,6 +166,8 @@ def build_graph(search, model, tool, *, allow_reads=True, allow_ticket=True, rea
         if not state.get("has_photo") and answer == table_definition(
                 state["question"], sources(state), state.get("document_context", "")):
             return {"supported": True, "reason": "Définition reproduite à l’identique depuis la ligne de tableau citée."}
+        if (state.get("submission") or state.get("capture")) and reassures(answer["answer"]):
+            return {"supported": False, "reason": REASSURANCE, "feedback": REASSURANCE}
         try:
             verdict = model.verify(state)
         except ValidationError:

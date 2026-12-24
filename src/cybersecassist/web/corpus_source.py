@@ -35,13 +35,13 @@ class CorpusSource:
         # Le groupe est relu à chaque appel : un changement de droits s’applique tout de suite.
         self.group = authorize(self.database, self.actor, action).group
 
-    def search(self, query, attempt, visual_query, photo, max_images, incident=False, exclude=()):
+    def search(self, query, attempt, visual_query, photo, max_images, incident=False, focus="", exclude=()):
         self.check("document.search")
         index = get_index()
         if not index.db.collection_exists(CORPUS_COLLECTION):
             raise ValueError(NOT_INDEXED)
         return index.search(query, [self.group], limit=self.limit, attempt=attempt, visual_query=visual_query,
-                            photo=photo, image_limit=max_images, incident=incident, exclude=exclude)
+                            photo=photo, image_limit=max_images, incident=incident, focus=focus, exclude=exclude)
 
     def show(self, selection):
         self.check()
