@@ -10,7 +10,7 @@ import httpx
 from langchain_core.prompts import PromptTemplate
 from PIL import Image
 
-from cybersecassist.agent.schemas import Answer, Intent, Observation, Plan, Triage, Verdict
+from cybersecassist.agent.schemas import AnswerSteps, Intent, Observation, Plan, Triage, Verdict
 from cybersecassist.analysis.privacy import mask_outgoing, mask_tool_result
 from cybersecassist.domain import load_domain
 from cybersecassist.prompts import load_prompt
@@ -197,7 +197,7 @@ class ApiModel:
         attachments = ([self.photo] if self.photo else []) + [r["bytes"] for r in images]
         message = {"role": "user", "content": content, "images": [inference_image(im) for im in attachments]}
         output_schema = schema.model_json_schema()
-        if schema is Answer and evidence:
+        if schema is AnswerSteps and evidence:
             output_schema["properties"]["citations"]["items"]["enum"] = [r["id"] for r in evidence]
         if schema is Verdict and evidence:
             output_schema["properties"]["supporting_citations"]["items"]["enum"] = [r["id"] for r in evidence]
@@ -213,7 +213,7 @@ class ApiModel:
         if state.get("feedback"):  # Sans ce rappel, un second essai à température 0 répéterait le premier.
             notes.append(f"Un premier essai a été refusé : {state['feedback']} Corrige ce point ; "
                          "n’affirme que ce que les sources citées disent.")
-        return self._request(state, self.prompts["answer"], Answer, "\n".join(notes)).model_dump()
+        return self._request(state, self.prompts["answer"], AnswerSteps, "\n".join(notes)).joined().model_dump()
 
     def verify(self, state):
         return self._request(state, self.prompts["evidence_check"], Verdict,

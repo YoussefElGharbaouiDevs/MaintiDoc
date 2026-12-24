@@ -39,7 +39,7 @@ Le premier compte créé depuis la machine devient administrateur et analyste du
 | --- | --- |
 | Lectures MCP | 3, plus la création du ticket après approbation |
 | Appels au modèle | 6 |
-| Durée | 180 s au plus, attente de quota comprise ; objectif du sujet : 60 s, à mesurer |
+| Durée | 180 s au plus, attente de quota comprise ; objectif du sujet : 60 s. Environ 18 s sans attente de quota |
 | Demandes par compte | 20 par heure |
 
 ### Tickets
@@ -133,7 +133,7 @@ cd ui; npm ci; npm run build
 
 Les tests n’ont besoin ni de clé d’API ni du réseau. `requirements.lock` fige les versions ; le recréer avec `uv pip compile pyproject.toml --universal --python-version 3.11 -o requirements.lock`.
 
-La démonstration SAN se lance avec `$env:CYBERSEC_DOMAIN='config/domains/san_demo.yaml'` puis `.\.venv\Scripts\python.exe -m streamlit run src/cybersecassist/web/app.py`.
+La démonstration SAN se lance en écrivant `CYBERSEC_DOMAIN=config/domains/san_demo.yaml` dans `.env` (vider la ligne ensuite), puis `.\.venv\Scripts\python.exe -m streamlit run src/cybersecassist/web/app.py`.
 
 ## Données et sécurité
 

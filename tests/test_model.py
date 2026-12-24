@@ -87,7 +87,7 @@ class ModelTests(unittest.TestCase):
                  "answer": {"status": "answered", "answer": "Oui.", "citations": ["g/1", "SOUMISSION", "OUTIL-get_epss"], "uncertainties": []}}
         self.responses = [reply('{"incident": true}'),
                           reply('{"incident": true, "category": "phishing", "impact": "limited", "scope": "one_user"}'),
-                          reply(json.dumps(state["answer"])), reply('{"supported": true, "supporting_citations": ["g/1"], "reason": "Oui."}')]
+                          reply(json.dumps({**state["answer"], "answer": ["Oui."]})), reply('{"supported": true, "supporting_citations": ["g/1"], "reason": "Oui."}')]
         api = model.ApiModel()
         api.intent(state["question"])
         api.triage(state["question"])

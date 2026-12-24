@@ -82,7 +82,7 @@ def fields_of(request):
 
 
 def answered(*citations):
-    return {"status": "answered", "answer": "Réponse.", "citations": list(citations), "uncertainties": []}
+    return {"status": "answered", "answer": ["1. Isoler.", "2. Signaler."], "citations": list(citations), "uncertainties": []}
 
 
 class CybersecWorkflowTests(unittest.TestCase):
@@ -121,8 +121,9 @@ class CybersecWorkflowTests(unittest.TestCase):
     def test_without_screenshot_the_question_is_searched_alone(self):
         self.api.answers = [answered("g/t1")]
         self.api.verdicts = [{"supported": True, "supporting_citations": ["g/t1"], "reason": "Oui."}]
-        self.ask()
+        state = self.ask()
         self.assertEqual(self.calls, [("Est-ce du phishing ?", {})])
+        self.assertEqual(state["answer"]["answer"], "1. Isoler.\n2. Signaler.")
 
     def test_a_figure_can_be_cited_and_is_shown_to_the_verifier(self):
         self.api.answers = [answered("g/fig")]

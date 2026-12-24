@@ -13,6 +13,15 @@ class Answer(BaseModel):
     uncertainties: list[str] = Field(max_length=3)
 
 
+class AnswerSteps(Answer):
+    """Forme demandée à l’API : une étape par élément. Groq coupe sans avertir tout texte à 496 caractères avec un schéma
+    JSON (constaté le 2026-12-24) ; une étape reste bien en dessous."""
+    answer: list[str] = Field(min_length=1, max_length=6)
+
+    def joined(self):
+        return Answer(**{**self.model_dump(), "answer": "\n".join(step.strip() for step in self.answer if step.strip())})
+
+
 class Verdict(BaseModel):
     supported: bool
     supporting_citations: list[str] = Field(max_length=4)

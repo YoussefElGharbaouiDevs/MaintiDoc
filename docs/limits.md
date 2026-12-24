@@ -32,4 +32,4 @@
 
 ## État des mesures
 
-Le passage à l’API n’a pas encore été mesuré, ni en durée ni en qualité. Le reranker rr1 gagne 0,031 nDCG@5, avec un intervalle à 95 % qui contient zéro. Ses questions ont été écrites et relues par un modèle d’IA, et les 150 scénarios n’ont pas encore été relus par une personne. Aucun de ces résultats ne doit être présenté comme une validation humaine.
+Le passage à l’API n’a été essayé que sur quelques questions fictives ; la qualité n’est pas mesurée. Une capture suspecte accompagnée d’une question courte peut rester sans verdict. Le reranker rr1 gagne 0,031 nDCG@5, avec un intervalle à 95 % qui contient zéro. Ses questions ont été écrites et relues par un modèle d’IA, et les 150 scénarios n’ont pas encore été relus par une personne. Aucun de ces résultats ne doit être présenté comme une validation humaine.

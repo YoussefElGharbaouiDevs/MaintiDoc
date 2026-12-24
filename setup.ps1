@@ -31,7 +31,7 @@ else { Write-Host "Warning: data.zip not found in Downloads. The original rerank
 
 Step "3/7 Key for the language model API"
 if (-not (Test-Path ".env")) { Copy-Item ".env.example" ".env" }
-if (-not $env:GROQ_API_KEY -and -not (Select-String -Path ".env" -Pattern "^GROQ_API_KEY=\S" -Quiet)) {
+if (-not (Select-String -Path ".env" -Pattern "^GROQ_API_KEY=\S" -Quiet)) {
     Write-Host "Create a key at https://console.groq.com/keys, then add it to the .env file: GROQ_API_KEY=..." -ForegroundColor Yellow
     Write-Host "Search works without it; answers do not. Never commit or share this key." -ForegroundColor Yellow
 }
