@@ -25,10 +25,11 @@ OUT_OF_TIME = "Temps de calcul épuisé pendant le second essai."
 
 
 def search_text(state, context=""):
-    """Question, complétée par la lecture de la capture : sans elle, « est-ce du phishing ? » ne cherche rien d’utile."""
+    """Question, complétée par la lecture de la capture : sans elle, « est-ce du phishing ? » ne cherche rien d’utile.
+    Une question écrite par la personne est cherchée seule : les termes anglais éloignaient des fiches françaises."""
     observation = state.get("observation") or {}
     parts = [state["question"], observation.get("summary", ""), observation.get("visible_text", "")[:400], context,
-             CATEGORY_TERMS.get((state.get("triage") or {}).get("category"), "") if state.get("incident") or context else ""]
+             CATEGORY_TERMS.get((state.get("triage") or {}).get("category"), "") if context or state.get("capture") else ""]
     return "\n".join(part for part in parts if part.strip())
 
 
@@ -130,12 +131,11 @@ def build_graph(search, model, tool, *, allow_reads=True, allow_ticket=True, rea
         if state.get("incident"):
             options["incident"] = True
             triaged = state.get("triage") or {}
-            if (context or state.get("capture")) and triaged.get("category") == "phishing" and triaged.get("impact") == "none_observed":
+            submitted = context or state.get("capture")
+            if submitted and triaged.get("category") == "phishing" and triaged.get("impact") == "none_observed":
                 options["focus"] = "received"
-            elif triaged.get("category") == "ransomware":
+            elif submitted and triaged.get("category") == "ransomware":
                 options["focus"] = "ransomware"
-            elif triaged.get("category") == "account_compromise":
-                options["focus"] = "account"
         if state.get("excluded"):
             options["exclude"] = state["excluded"]
         return {"attempt": attempt, "search": search(search_text(state, context), attempt, **options)}

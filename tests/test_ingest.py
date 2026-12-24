@@ -8,6 +8,7 @@ from pathlib import Path
 import pymupdf
 from PIL import Image
 
+from cybersecassist.knowledge import ingest as ingest_module
 from cybersecassist.knowledge.ingest import ingest, load_markdown, load_stix, pack, read_chunks
 
 METADATA = ("source_id", "title", "publisher", "source_url", "licence_status", "attribution", "document_version",
@@ -214,6 +215,15 @@ class IngestTests(unittest.TestCase):
         self.assertTrue(all(len(part) <= 300 for part in parts))
         self.assertEqual(parts[0].split("\n\n")[0], "court")
         self.assertTrue(parts[-1].endswith("fin"))
+
+
+class FalseTableTests(unittest.TestCase):
+    def test_a_layout_read_as_a_table_that_loses_words_is_rejected(self):
+        area = "Si vous êtes victime changez immédiatement vos mots de passe et prévenez votre service informatique"
+        self.assertTrue(ingest_module._keeps_words([["Si vous êtes victime", "changez immédiatement vos mots de passe"],
+                                                    ["et prévenez", "votre service informatique"]], area))
+        self.assertFalse(ingest_module._keeps_words([["Si vous", "vic"], ["serv", "info"]], area))
+        self.assertTrue(ingest_module._keeps_words([["1", "2"]], "1 2"))  # Tableau sans mot : gardé.
 
 
 if __name__ == "__main__":

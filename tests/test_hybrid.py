@@ -151,10 +151,10 @@ class HybridIndexTests(unittest.TestCase):
         with patch.object(self.index, "candidates", return_value=[]) as candidates:
             self.index.search("Est-ce normal ?", ["all"], incident=True, focus="received")
             self.index.search("Est-ce normal ?", ["all"], focus="received")
-            self.index.search("Mot de passe volé", ["all"], incident=True, focus="account")
+            self.index.search("Mot de passe volé", ["all"], incident=True)
         self.assertTrue(candidates.call_args_list[0].args[0].startswith("Report a suspicious message"))
         self.assertEqual(candidates.call_args_list[1].args[0], "Est-ce normal ?")
-        self.assertIn("reset the password", candidates.call_args_list[2].args[0])
+        self.assertEqual(candidates.call_args_list[2].args[0], "Mot de passe volé")  # Question de la personne : telle quelle.
 
     def test_reranker_can_put_attack_before_the_guides(self):
         guides = [chunk(f"g{n}", "c", "Report phishing.", section="Report") for n in range(8)]

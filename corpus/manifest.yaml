@@ -198,3 +198,643 @@ sources:
     sha256: d0401894e114e3cd13000bf282cb08bbbef06822f646708491f0f298d001b241
     bytes: 22705
   downloaded: '2026-12-17'
+- id: certfr-2024-rfx-001
+  title: 'Fiche réflexe : Chiffrement en cours : qualification'
+  publisher: CERT-FR
+  version: CERTFR-2024-RFX-001, 2026 PDF edition
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'CC BY-NC-SA 4.0, stated on the sheet itself (the site default is Etalab 2.0): attribution, non-commercial use, adaptations under the same licence.'
+  licence_status: verified
+  attribution: CERT-FR / ANSSI et InterCERT France, CERTFR-2024-RFX-001, CC BY-NC-SA 4.0
+  files:
+  - url: https://cert.cyber.gouv.fr/uploads/CERTFR-2024-RFX-001-2026.pdf
+    path: certfr-2024-rfx-001/CERTFR-2024-RFX-001-2026.pdf
+    sha256: 0a952354125d218ee34be50691ae692f02b439ac40033095cbdd3a3350f3c15b
+    bytes: 813612
+  downloaded: '2026-12-24'
+- id: certfr-2024-rfx-002
+  title: 'Fiche réflexe : Chiffrement en cours : endiguement'
+  publisher: CERT-FR
+  version: CERTFR-2024-RFX-002, 2026 PDF edition
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'CC BY-NC-SA 4.0, stated on the sheet itself (the site default is Etalab 2.0): attribution, non-commercial use, adaptations under the same licence.'
+  licence_status: verified
+  attribution: CERT-FR / ANSSI et InterCERT France, CERTFR-2024-RFX-002, CC BY-NC-SA 4.0
+  files:
+  - url: https://cert.cyber.gouv.fr/uploads/CERTFR-2024-RFX-002-2026.pdf
+    path: certfr-2024-rfx-002/CERTFR-2024-RFX-002-2026.pdf
+    sha256: f7ddcd105a0b7062a2693bd8dd7d7dd866722b4a91ad7161fdcd4a68ea3dd7d1
+    bytes: 862445
+  downloaded: '2026-12-24'
+- id: certfr-2024-rfx-003
+  title: 'Fiche réflexe : Compte de messagerie compromis : qualification'
+  publisher: CERT-FR
+  version: CERTFR-2024-RFX-003, 2026 PDF edition
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'CC BY-NC-SA 4.0, stated on the sheet itself (the site default is Etalab 2.0): attribution, non-commercial use, adaptations under the same licence.'
+  licence_status: verified
+  attribution: CERT-FR / ANSSI et InterCERT France, CERTFR-2024-RFX-003, CC BY-NC-SA 4.0
+  files:
+  - url: https://cert.cyber.gouv.fr/uploads/CERTFR-2024-RFX-003-2026.pdf
+    path: certfr-2024-rfx-003/CERTFR-2024-RFX-003-2026.pdf
+    sha256: c36c912e2e1c31a443997e29826aebe98f54c6180f2a02d74f4e01907e107a31
+    bytes: 813466
+  downloaded: '2026-12-24'
+- id: certfr-2024-rfx-004
+  title: 'Fiche réflexe : Compte de messagerie compromis : endiguement'
+  publisher: CERT-FR
+  version: CERTFR-2024-RFX-004, 2026 PDF edition
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'CC BY-NC-SA 4.0, stated on the sheet itself (the site default is Etalab 2.0): attribution, non-commercial use, adaptations under the same licence.'
+  licence_status: verified
+  attribution: CERT-FR / ANSSI et InterCERT France, CERTFR-2024-RFX-004, CC BY-NC-SA 4.0
+  files:
+  - url: https://cert.cyber.gouv.fr/uploads/CERTFR-2024-RFX-004-2026.pdf
+    path: certfr-2024-rfx-004/CERTFR-2024-RFX-004-2026.pdf
+    sha256: 6354e5c1dc595560b26df73556ac7127f31a3c965cc34bfec885061eabe3196d
+    bytes: 859551
+  downloaded: '2026-12-24'
+- id: certfr-2024-rfx-005
+  title: 'Fiche réflexe : Compromission système : qualification'
+  publisher: CERT-FR
+  version: CERTFR-2024-RFX-005, 2026 PDF edition
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'CC BY-NC-SA 4.0, stated on the sheet itself (the site default is Etalab 2.0): attribution, non-commercial use, adaptations under the same licence.'
+  licence_status: verified
+  attribution: CERT-FR / ANSSI et InterCERT France, CERTFR-2024-RFX-005, CC BY-NC-SA 4.0
+  files:
+  - url: https://cert.cyber.gouv.fr/uploads/CERTFR-2024-RFX-005-2026.pdf
+    path: certfr-2024-rfx-005/CERTFR-2024-RFX-005-2026.pdf
+    sha256: 2778d7cdc95895ae9a7f93c6d56a552708842b05c73be9719830144656414ee4
+    bytes: 848723
+  downloaded: '2026-12-24'
+- id: certfr-2024-rfx-006
+  title: 'Fiche réflexe : Compromission système : endiguement'
+  publisher: CERT-FR
+  version: CERTFR-2024-RFX-006, 2026 PDF edition
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'CC BY-NC-SA 4.0, stated on the sheet itself (the site default is Etalab 2.0): attribution, non-commercial use, adaptations under the same licence.'
+  licence_status: verified
+  attribution: CERT-FR / ANSSI et InterCERT France, CERTFR-2024-RFX-006, CC BY-NC-SA 4.0
+  files:
+  - url: https://cert.cyber.gouv.fr/uploads/CERTFR-2024-RFX-006-2026.pdf
+    path: certfr-2024-rfx-006/CERTFR-2024-RFX-006-2026.pdf
+    sha256: 4b558cc01f30ea9cc79480654dbeed7164735714ebfa354a91f0690f937ea1ad
+    bytes: 882630
+  downloaded: '2026-12-24'
+- id: certfr-2024-rfx-007
+  title: 'Fiche réflexe : Défiguration de site web : qualification'
+  publisher: CERT-FR
+  version: CERTFR-2024-RFX-007, 2026 PDF edition
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'CC BY-NC-SA 4.0, stated on the sheet itself (the site default is Etalab 2.0): attribution, non-commercial use, adaptations under the same licence.'
+  licence_status: verified
+  attribution: CERT-FR / ANSSI et InterCERT France, CERTFR-2024-RFX-007, CC BY-NC-SA 4.0
+  files:
+  - url: https://cert.cyber.gouv.fr/uploads/CERTFR-2024-RFX-007-2026.pdf
+    path: certfr-2024-rfx-007/CERTFR-2024-RFX-007-2026.pdf
+    sha256: a3d9c0b57154d1ece325c0aa88b0dc2d11dd3c10999b154e2668b859b35a74e5
+    bytes: 822470
+  downloaded: '2026-12-24'
+- id: certfr-2024-rfx-008
+  title: 'Fiche réflexe : Défiguration de site web : endiguement'
+  publisher: CERT-FR
+  version: CERTFR-2024-RFX-008, 2026 PDF edition
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'CC BY-NC-SA 4.0, stated on the sheet itself (the site default is Etalab 2.0): attribution, non-commercial use, adaptations under the same licence.'
+  licence_status: verified
+  attribution: CERT-FR / ANSSI et InterCERT France, CERTFR-2024-RFX-008, CC BY-NC-SA 4.0
+  files:
+  - url: https://cert.cyber.gouv.fr/uploads/CERTFR-2024-RFX-008-2026.pdf
+    path: certfr-2024-rfx-008/CERTFR-2024-RFX-008-2026.pdf
+    sha256: 3633a84f27311b835441b2cca1e1780b6a75d38877dffafb43937415e94207bb
+    bytes: 834038
+  downloaded: '2026-12-24'
+- id: certfr-2024-rfx-009
+  title: 'Fiche réflexe : Déni de service réseau : qualification'
+  publisher: CERT-FR
+  version: CERTFR-2024-RFX-009, 2026 PDF edition
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'CC BY-NC-SA 4.0, stated on the sheet itself (the site default is Etalab 2.0): attribution, non-commercial use, adaptations under the same licence.'
+  licence_status: verified
+  attribution: CERT-FR / ANSSI et InterCERT France, CERTFR-2024-RFX-009, CC BY-NC-SA 4.0
+  files:
+  - url: https://cert.cyber.gouv.fr/uploads/CERTFR-2024-RFX-009-2026.pdf
+    path: certfr-2024-rfx-009/CERTFR-2024-RFX-009-2026.pdf
+    sha256: fc77b5a57998afe4f9661185dac22eb2abdeeae8d657a5671d91d292f0ccbe64
+    bytes: 868328
+  downloaded: '2026-12-24'
+- id: certfr-2025-rfx-001
+  title: 'Fiche réflexe : Équipement de bordure réseau : qualification'
+  publisher: CERT-FR
+  version: CERTFR-2025-RFX-001, 2026 PDF edition
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'CC BY-NC-SA 4.0, stated on the sheet itself (the site default is Etalab 2.0): attribution, non-commercial use, adaptations under the same licence.'
+  licence_status: verified
+  attribution: CERT-FR / ANSSI et InterCERT France, CERTFR-2025-RFX-001, CC BY-NC-SA 4.0
+  files:
+  - url: https://cert.cyber.gouv.fr/uploads/CERTFR-2025-RFX-001-2026.pdf
+    path: certfr-2025-rfx-001/CERTFR-2025-RFX-001-2026.pdf
+    sha256: cfda259e3ff302176c4ae9da84ff5e9d2b2dccbba3abd76fa0ef8f1e93f81b06
+    bytes: 824342
+  downloaded: '2026-12-24'
+- id: certfr-2025-rfx-002
+  title: 'Fiche réflexe : Équipement de bordure réseau : endiguement'
+  publisher: CERT-FR
+  version: CERTFR-2025-RFX-002, 2026 PDF edition
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'CC BY-NC-SA 4.0, stated on the sheet itself (the site default is Etalab 2.0): attribution, non-commercial use, adaptations under the same licence.'
+  licence_status: verified
+  attribution: CERT-FR / ANSSI et InterCERT France, CERTFR-2025-RFX-002, CC BY-NC-SA 4.0
+  files:
+  - url: https://cert.cyber.gouv.fr/uploads/CERTFR-2025-RFX-002-2026.pdf
+    path: certfr-2025-rfx-002/CERTFR-2025-RFX-002-2026.pdf
+    sha256: 44e033babb4d21bfb50dfac1b0be55e3f0173ecce9fbf6efb1109cc36f41bbdd
+    bytes: 862589
+  downloaded: '2026-12-24'
+- id: certfr-2025-rfx-005
+  title: 'Fiche réflexe : Compromission d’un tiers : qualification'
+  publisher: CERT-FR
+  version: CERTFR-2025-RFX-005, 2026 PDF edition
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'CC BY-NC-SA 4.0, stated on the sheet itself (the site default is Etalab 2.0): attribution, non-commercial use, adaptations under the same licence.'
+  licence_status: verified
+  attribution: CERT-FR / ANSSI et InterCERT France, CERTFR-2025-RFX-005, CC BY-NC-SA 4.0
+  files:
+  - url: https://cert.cyber.gouv.fr/uploads/CERTFR-2025-RFX-005-2026.pdf
+    path: certfr-2025-rfx-005/CERTFR-2025-RFX-005-2026.pdf
+    sha256: fb3219beb1f700b0d8087717778bfcce71172fe316a1d4aad7f9b8e4e8ccf00d
+    bytes: 799469
+  downloaded: '2026-12-24'
+- id: certfr-2025-rfx-006
+  title: 'Fiche réflexe : Compromission d’un tiers : endiguement'
+  publisher: CERT-FR
+  version: CERTFR-2025-RFX-006, 2026 PDF edition
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'CC BY-NC-SA 4.0, stated on the sheet itself (the site default is Etalab 2.0): attribution, non-commercial use, adaptations under the same licence.'
+  licence_status: verified
+  attribution: CERT-FR / ANSSI et InterCERT France, CERTFR-2025-RFX-006, CC BY-NC-SA 4.0
+  files:
+  - url: https://cert.cyber.gouv.fr/uploads/CERTFR-2025-RFX-006-2026.pdf
+    path: certfr-2025-rfx-006/CERTFR-2025-RFX-006-2026.pdf
+    sha256: 6a1d2d87884244608df98e8911fed97c4cf4fd2d625e6cd33a0515db2ba3038b
+    bytes: 790731
+  downloaded: '2026-12-24'
+- id: certfr-2025-rfx-007
+  title: 'Fiche réflexe : Fuite de données : qualification'
+  publisher: CERT-FR
+  version: CERTFR-2025-RFX-007, 2026 PDF edition
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'CC BY-NC-SA 4.0, stated on the sheet itself (the site default is Etalab 2.0): attribution, non-commercial use, adaptations under the same licence.'
+  licence_status: verified
+  attribution: CERT-FR / ANSSI et InterCERT France, CERTFR-2025-RFX-007, CC BY-NC-SA 4.0
+  files:
+  - url: https://cert.cyber.gouv.fr/uploads/CERTFR-2025-RFX-007-2026.pdf
+    path: certfr-2025-rfx-007/CERTFR-2025-RFX-007-2026.pdf
+    sha256: bbd302224fcf7d56d41f6cd772caeaad71b7414f5e3ebab92d406f1f1b8d720b
+    bytes: 819823
+  downloaded: '2026-12-24'
+- id: certfr-2025-rfx-008
+  title: 'Fiche réflexe : Fuite de données : endiguement'
+  publisher: CERT-FR
+  version: CERTFR-2025-RFX-008, 2026 PDF edition
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'CC BY-NC-SA 4.0, stated on the sheet itself (the site default is Etalab 2.0): attribution, non-commercial use, adaptations under the same licence.'
+  licence_status: verified
+  attribution: CERT-FR / ANSSI et InterCERT France, CERTFR-2025-RFX-008, CC BY-NC-SA 4.0
+  files:
+  - url: https://cert.cyber.gouv.fr/uploads/CERTFR-2025-RFX-008-2026.pdf
+    path: certfr-2025-rfx-008/CERTFR-2025-RFX-008-2026.pdf
+    sha256: a3dc0b33e885747c82e6af701b1b00fde1808c7007d9fec62abb48be485a7394
+    bytes: 839475
+  downloaded: '2026-12-24'
+- id: certfr-2026-rfx-001
+  title: 'Fiche réflexe : Infostealer : qualification'
+  publisher: CERT-FR
+  version: CERTFR-2026-RFX-001, 2026 PDF edition
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'CC BY-NC-SA 4.0, stated on the sheet itself (the site default is Etalab 2.0): attribution, non-commercial use, adaptations under the same licence.'
+  licence_status: verified
+  attribution: CERT-FR / ANSSI et InterCERT France, CERTFR-2026-RFX-001, CC BY-NC-SA 4.0
+  files:
+  - url: https://cert.cyber.gouv.fr/uploads/CERTFR-2026-RFX-001-2026.pdf
+    path: certfr-2026-rfx-001/CERTFR-2026-RFX-001-2026.pdf
+    sha256: d58c766ddfc36dfe3ff4fc9ca1b4f5619dcaf65639b929d5d4e5754e004671e8
+    bytes: 843125
+  downloaded: '2026-12-24'
+- id: certfr-2026-rfx-002
+  title: 'Fiche réflexe : Infostealer : endiguement'
+  publisher: CERT-FR
+  version: CERTFR-2026-RFX-002, 2026 PDF edition
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'CC BY-NC-SA 4.0, stated on the sheet itself (the site default is Etalab 2.0): attribution, non-commercial use, adaptations under the same licence.'
+  licence_status: verified
+  attribution: CERT-FR / ANSSI et InterCERT France, CERTFR-2026-RFX-002, CC BY-NC-SA 4.0
+  files:
+  - url: https://cert.cyber.gouv.fr/uploads/CERTFR-2026-RFX-002-2026.pdf
+    path: certfr-2026-rfx-002/CERTFR-2026-RFX-002-2026.pdf
+    sha256: 3db58e13717ee92d1defc55ac1c3a8695454971ac2e648c8160c2e6ca564a469
+    bytes: 875318
+  downloaded: '2026-12-24'
+- id: cybermalveillance-hameconnage
+  title: 'Fiche réflexe : Hameçonnage'
+  publisher: Cybermalveillance
+  version: file dated 2026-01-29
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'Etalab Open Licence 2.0 (site legal notice, read 2026-12-24): credit Cybermalveillance.gouv.fr; the notice also asks to share under the same conditions.'
+  licence_status: verified
+  attribution: Cybermalveillance.gouv.fr (GIP ACYMA), licence Etalab 2.0
+  files:
+  - url: https://www.cybermalveillance.gouv.fr/medias/2026/02/260129_FicheReflexe_Hameconnage.pdf
+    path: cybermalveillance-hameconnage/260129_FicheReflexe_Hameconnage.pdf
+    sha256: 7585fbcccfe6928424b8bb7126ecbc12520a0773955073a0b7c2ecd35c0275b8
+    bytes: 592810
+  downloaded: '2026-12-24'
+- id: cybermalveillance-rancongiciels-pro
+  title: 'Fiche réflexe : Rançongiciels (professionnels)'
+  publisher: Cybermalveillance
+  version: file dated 2026-02-04
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'Etalab Open Licence 2.0 (site legal notice, read 2026-12-24): credit Cybermalveillance.gouv.fr; the notice also asks to share under the same conditions.'
+  licence_status: verified
+  attribution: Cybermalveillance.gouv.fr (GIP ACYMA), licence Etalab 2.0
+  files:
+  - url: https://www.cybermalveillance.gouv.fr/medias/2025/06/260204_FicheReflexe_Rancongiciels_Pro_SCREEN.pdf
+    path: cybermalveillance-rancongiciels-pro/260204_FicheReflexe_Rancongiciels_Pro_SCREEN.pdf
+    sha256: 7390c75eb27434ac4319719cbd99b894708b8efd0507ce08017547d47bd1dbd4
+    bytes: 947053
+  downloaded: '2026-12-24'
+- id: cybermalveillance-piratage-compte
+  title: 'Fiche réflexe : Piratage de compte'
+  publisher: Cybermalveillance
+  version: file dated 2023-04-17
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'Etalab Open Licence 2.0 (site legal notice, read 2026-12-24): credit Cybermalveillance.gouv.fr; the notice also asks to share under the same conditions.'
+  licence_status: verified
+  attribution: Cybermalveillance.gouv.fr (GIP ACYMA), licence Etalab 2.0
+  files:
+  - url: https://www.cybermalveillance.gouv.fr/medias/2022/12/230417_FicheReflexe_PiratageCompte.pdf
+    path: cybermalveillance-piratage-compte/230417_FicheReflexe_PiratageCompte.pdf
+    sha256: 1bcd886c597de77fcab0b447eb4d6a3886b8da8612c0bc508d947b359794a45b
+    bytes: 166581
+  downloaded: '2026-12-24'
+- id: cybermalveillance-virus
+  title: 'Fiche réflexe : Virus informatique'
+  publisher: Cybermalveillance
+  version: file dated 2023-04-17
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'Etalab Open Licence 2.0 (site legal notice, read 2026-12-24): credit Cybermalveillance.gouv.fr; the notice also asks to share under the same conditions.'
+  licence_status: verified
+  attribution: Cybermalveillance.gouv.fr (GIP ACYMA), licence Etalab 2.0
+  files:
+  - url: https://www.cybermalveillance.gouv.fr/medias/2021/05/230417_FicheReflexe_Virus.pdf
+    path: cybermalveillance-virus/230417_FicheReflexe_Virus.pdf
+    sha256: 66b00f804378e810786aaa8c6dd0a4f39b781b45e45f6e15807e21ac206c68ef
+    bytes: 158108
+  downloaded: '2026-12-24'
+- id: cybermalveillance-faux-support-technique
+  title: 'Fiche réflexe : Faux support technique'
+  publisher: Cybermalveillance
+  version: file dated 2023-04-17
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'Etalab Open Licence 2.0 (site legal notice, read 2026-12-24): credit Cybermalveillance.gouv.fr; the notice also asks to share under the same conditions.'
+  licence_status: verified
+  attribution: Cybermalveillance.gouv.fr (GIP ACYMA), licence Etalab 2.0
+  files:
+  - url: https://www.cybermalveillance.gouv.fr/medias/2019/12/230417_FicheReflexe_ArnaqueFauxSupportTechnique.pdf
+    path: cybermalveillance-faux-support-technique/230417_FicheReflexe_ArnaqueFauxSupportTechnique.pdf
+    sha256: d9df12517a99633ced74a9dc296645952649bc15cb563da4a6bc97e6c9849286
+    bytes: 161487
+  downloaded: '2026-12-24'
+- id: cybermalveillance-piratage-systeme-pro
+  title: 'Fiche réflexe : Piratage d’un système informatique professionnel'
+  publisher: Cybermalveillance
+  version: file dated 2023-06-02
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'Etalab Open Licence 2.0 (site legal notice, read 2026-12-24): credit Cybermalveillance.gouv.fr; the notice also asks to share under the same conditions.'
+  licence_status: verified
+  attribution: Cybermalveillance.gouv.fr (GIP ACYMA), licence Etalab 2.0
+  files:
+  - url: https://www.cybermalveillance.gouv.fr/medias/2021/05/230602_FicheReflexe_Piratage.pdf
+    path: cybermalveillance-piratage-systeme-pro/230602_FicheReflexe_Piratage.pdf
+    sha256: f608b68cf40d7ec2e3a534a8321fac2d594520a9b8ba696d4a30fe82c087b463
+    bytes: 160413
+  downloaded: '2026-12-24'
+- id: cybermalveillance-faux-ordres-virement
+  title: 'Fiche réflexe : Faux ordres de virement'
+  publisher: Cybermalveillance
+  version: file dated 2023-06-02
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'Etalab Open Licence 2.0 (site legal notice, read 2026-12-24): credit Cybermalveillance.gouv.fr; the notice also asks to share under the same conditions.'
+  licence_status: verified
+  attribution: Cybermalveillance.gouv.fr (GIP ACYMA), licence Etalab 2.0
+  files:
+  - url: https://www.cybermalveillance.gouv.fr/medias/2021/01/230602_FicheReflexe_FauxOrdresDeVirement.pdf
+    path: cybermalveillance-faux-ordres-virement/230602_FicheReflexe_FauxOrdresDeVirement.pdf
+    sha256: 36620e42c885ac6738080807d2d9aa51b4b808207bf6c3a6e38ad0052448e8d2
+    bytes: 153522
+  downloaded: '2026-12-24'
+- id: cybermalveillance-fuite-donnees-personnelles
+  title: 'Fiche réflexe : Fuite de données personnelles'
+  publisher: Cybermalveillance
+  version: file dated 2026-08-18
+  language: fr
+  kind: playbook
+  use: Incident response
+  licence: 'Etalab Open Licence 2.0 (site legal notice, read 2026-12-24): credit Cybermalveillance.gouv.fr; the notice also asks to share under the same conditions.'
+  licence_status: verified
+  attribution: Cybermalveillance.gouv.fr (GIP ACYMA), licence Etalab 2.0
+  files:
+  - url: https://www.cybermalveillance.gouv.fr/medias/2026/08/260818_FicheReflexe_FuiteDonneesPersonnelles_Particuliers.pdf
+    path: cybermalveillance-fuite-donnees-personnelles/260818_FicheReflexe_FuiteDonneesPersonnelles_Particuliers.pdf
+    sha256: 00afa52ca18423d79f9e35542eea57e93264affa64d894a373b0e8884c2333f6
+    bytes: 727717
+  downloaded: '2026-12-24'
+- id: nist-sp-800-83r1
+  title: SP 800-83r1, prévention et traitement des logiciels malveillants
+  publisher: NIST
+  version: NIST.SP.800-83r1.pdf
+  language: en
+  kind: guidance
+  use: Incident response
+  licence: US federal government work, generally not subject to copyright in the United States (NIST licensing statement, read 2026-12-24); foreign copyright may apply.
+  licence_status: verified
+  attribution: NIST, SP 800-83r1, prévention et traitement des logiciels malveillants
+  files:
+  - url: https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-83r1.pdf
+    path: nist-sp-800-83r1/NIST.SP.800-83r1.pdf
+    sha256: c9fbc3e92aab163e9140a72c3598ca62161a64821e3201e528b7a72f0d9285c1
+    bytes: 614848
+  downloaded: '2026-12-24'
+- id: nist-sp-800-184
+  title: SP 800-184, reprise après un incident
+  publisher: NIST
+  version: NIST.SP.800-184.pdf
+  language: en
+  kind: playbook
+  use: Incident response
+  licence: US federal government work, generally not subject to copyright in the United States (NIST licensing statement, read 2026-12-24); foreign copyright may apply.
+  licence_status: verified
+  attribution: NIST, SP 800-184, reprise après un incident
+  files:
+  - url: https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-184.pdf
+    path: nist-sp-800-184/NIST.SP.800-184.pdf
+    sha256: c03b6245d3ebbe71a5b52072f756504b76f9fd36e8e8c8a71115364b09f2946f
+    bytes: 841777
+  downloaded: '2026-12-24'
+- id: nist-ir-8374r1
+  title: IR 8374r1, gestion du risque rançongiciel (juin 2026)
+  publisher: NIST
+  version: NIST.IR.8374r1.pdf
+  language: en
+  kind: guidance
+  use: Incident response
+  licence: US federal government work, generally not subject to copyright in the United States (NIST licensing statement, read 2026-12-24); foreign copyright may apply.
+  licence_status: verified
+  attribution: NIST, IR 8374r1, gestion du risque rançongiciel (juin 2026)
+  files:
+  - url: https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8374r1.pdf
+    path: nist-ir-8374r1/NIST.IR.8374r1.pdf
+    sha256: f32db66cfa000a8986b9c0f0b58b6e0f6bf825ce252b3b0c5757d75c0131fddf
+    bytes: 643659
+  downloaded: '2026-12-24'
+- id: cisa-ddos-guide
+  title: Comprendre et traiter les attaques DDoS (mars 2024)
+  publisher: CISA, FBI, MS-ISAC
+  version: UPDATED_Joint-DDoS_Guide_03192024_508c-1.pdf
+  language: en
+  kind: playbook
+  use: Incident response
+  licence: 'US federal government work, TLP:CLEAR: may be shared without restriction, subject to copyright controls. Copyright of any third-party content not checked.'
+  licence_status: to_verify
+  attribution: CISA, FBI, MS-ISAC, Comprendre et traiter les attaques DDoS (mars 2024)
+  files:
+  - url: https://www.cisa.gov/sites/default/files/2024-03/UPDATED_Joint-DDoS_Guide_03192024_508c%20%281%29.pdf
+    path: cisa-ddos-guide/UPDATED_Joint-DDoS_Guide_03192024_508c-1.pdf
+    sha256: f2c5a118e4b97f2ba6312586b7480b84faf972b42c3f25e3fb306d058b52526e
+    bytes: 1087216
+  downloaded: '2026-12-24'
+- id: ncsc-response-recovery
+  title: 'Small Business Guide: Response and Recovery'
+  publisher: NCSC (Royaume-Uni)
+  version: NCSC_A5-Response-and-Recovery-Guide_v3_OCT20.pdf
+  language: en
+  kind: playbook
+  use: Incident response
+  licence: Crown copyright, Open Government Licence v3.0 (site terms and notice in the PDF, read 2026-12-24).
+  licence_status: verified
+  attribution: 'NCSC (Royaume-Uni), Small Business Guide: Response and Recovery'
+  files:
+  - url: https://www.ncsc.gov.uk/files/NCSC_A5%20Response%20and%20Recovery%20Guide_v3_OCT20.pdf
+    path: ncsc-response-recovery/NCSC_A5-Response-and-Recovery-Guide_v3_OCT20.pdf
+    sha256: e3b3fea93ae311003906f825cd1732573461c5852df1f90f046b6bbc7c301701
+    bytes: 493491
+  downloaded: '2026-12-24'
+- id: nist-sp-800-63b-4
+  title: SP 800-63B-4, mots de passe et authentification
+  publisher: NIST
+  version: nist.sp.800-63b-4.pdf
+  language: en
+  kind: guidance
+  use: Prevention and protection
+  licence: US federal government work, generally not subject to copyright in the United States (NIST licensing statement, read 2026-12-24); foreign copyright may apply.
+  licence_status: verified
+  attribution: NIST, SP 800-63B-4, mots de passe et authentification
+  files:
+  - url: https://nvlpubs.nist.gov/nistpubs/specialpublications/nist.sp.800-63b-4.pdf
+    path: nist-sp-800-63b-4/nist.sp.800-63b-4.pdf
+    sha256: d9ab89576b5ae2cfb3ba37781110788dea27a85a5079496dbfc1a79834670afd
+    bytes: 993734
+  downloaded: '2026-12-24'
+- id: nist-sp-800-40r4
+  title: SP 800-40r4, gestion des correctifs
+  publisher: NIST
+  version: nist.sp.800-40r4.pdf
+  language: en
+  kind: guidance
+  use: Prevention and protection
+  licence: US federal government work, generally not subject to copyright in the United States (NIST licensing statement, read 2026-12-24); foreign copyright may apply.
+  licence_status: verified
+  attribution: NIST, SP 800-40r4, gestion des correctifs
+  files:
+  - url: https://nvlpubs.nist.gov/nistpubs/specialpublications/nist.sp.800-40r4.pdf
+    path: nist-sp-800-40r4/nist.sp.800-40r4.pdf
+    sha256: 351f4a828d6c0bc8bf98f25ba3f87ec5add0ed8cf8bb4a6e6cb4e7e4a9731833
+    bytes: 562944
+  downloaded: '2026-12-24'
+- id: nist-sp-800-50r1
+  title: SP 800-50r1, sensibilisation et formation
+  publisher: NIST
+  version: NIST.SP.800-50r1.pdf
+  language: en
+  kind: guidance
+  use: Prevention and protection
+  licence: US federal government work, generally not subject to copyright in the United States (NIST licensing statement, read 2026-12-24); foreign copyright may apply.
+  licence_status: verified
+  attribution: NIST, SP 800-50r1, sensibilisation et formation
+  files:
+  - url: https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-50r1.pdf
+    path: nist-sp-800-50r1/NIST.SP.800-50r1.pdf
+    sha256: a660833b49acc6e34728e9e224739f7fe169bcbc205d8769221583c5356af70c
+    bytes: 2178096
+  downloaded: '2026-12-24'
+- id: nist-sp-800-46r2
+  title: SP 800-46r2, télétravail et accès à distance
+  publisher: NIST
+  version: NIST.SP.800-46r2.pdf
+  language: en
+  kind: guidance
+  use: Prevention and protection
+  licence: US federal government work, generally not subject to copyright in the United States (NIST licensing statement, read 2026-12-24); foreign copyright may apply.
+  licence_status: verified
+  attribution: NIST, SP 800-46r2, télétravail et accès à distance
+  files:
+  - url: https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-46r2.pdf
+    path: nist-sp-800-46r2/NIST.SP.800-46r2.pdf
+    sha256: 8d236e4b51c0ff0005e6a5be5724de6ba404954021d26c7d7aa4665b6b38a7de
+    bytes: 583287
+  downloaded: '2026-12-24'
+- id: nist-sp-1300
+  title: SP 1300, CSF 2.0 pour petites entreprises
+  publisher: NIST
+  version: nist.sp.1300.pdf
+  language: en
+  kind: guidance
+  use: Prevention and protection
+  licence: US federal government work, generally not subject to copyright in the United States (NIST licensing statement, read 2026-12-24); foreign copyright may apply.
+  licence_status: verified
+  attribution: NIST, SP 1300, CSF 2.0 pour petites entreprises
+  files:
+  - url: https://nvlpubs.nist.gov/nistpubs/specialpublications/nist.sp.1300.pdf
+    path: nist-sp-1300/nist.sp.1300.pdf
+    sha256: 1e77c1bd63d1e15c48c870b7c17b7c9a2edf6bd5103b0940e72828515c9f1881
+    bytes: 934230
+  downloaded: '2026-12-24'
+- id: cisa-phishing-resistant-mfa
+  title: MFA résistante au hameçonnage
+  publisher: CISA
+  version: fact-sheet-implementing-phishing-resistant-mfa-508c.pdf
+  language: en
+  kind: guidance
+  use: Prevention and protection
+  licence: 'US federal government work, TLP:CLEAR: may be shared without restriction, subject to copyright controls. Copyright of any third-party content not checked.'
+  licence_status: to_verify
+  attribution: CISA, MFA résistante au hameçonnage
+  files:
+  - url: https://www.cisa.gov/sites/default/files/publications/fact-sheet-implementing-phishing-resistant-mfa-508c.pdf
+    path: cisa-phishing-resistant-mfa/fact-sheet-implementing-phishing-resistant-mfa-508c.pdf
+    sha256: 0f8fff1a8208b30565f086dd312ea7c7767f9aca5ed70cad54192c140b4d50b5
+    bytes: 192319
+  downloaded: '2026-12-24'
+- id: cisa-remote-access-guide
+  title: Sécuriser les logiciels d’accès à distance
+  publisher: CISA et partenaires
+  version: Guide-to-Securing-Remote-Access-Software_clean-Final_508c.pdf
+  language: en
+  kind: guidance
+  use: Prevention and protection
+  licence: 'US federal government work, TLP:CLEAR: may be shared without restriction, subject to copyright controls. Copyright of any third-party content not checked.'
+  licence_status: to_verify
+  attribution: CISA et partenaires, Sécuriser les logiciels d’accès à distance
+  files:
+  - url: https://www.cisa.gov/sites/default/files/2023-06/Guide%20to%20Securing%20Remote%20Access%20Software_clean%20Final_508c.pdf
+    path: cisa-remote-access-guide/Guide-to-Securing-Remote-Access-Software_clean-Final_508c.pdf
+    sha256: 564c9b704a33b82ab917243157eca9ba961cf8d49b78ee3f27ef7761b49c23d3
+    bytes: 846684
+  downloaded: '2026-12-24'
+- id: owasp-cs-mfa
+  title: Authentification multifacteur
+  publisher: OWASP
+  version: OWASP/CheatSheetSeries@d815ee3
+  language: en
+  kind: guidance
+  use: Prevention and protection
+  licence: CC BY-SA 4.0 (repository LICENSE.md). Credit OWASP; adapted text must use the same licence.
+  licence_status: verified
+  attribution: OWASP, Authentification multifacteur
+  files:
+  - url: https://raw.githubusercontent.com/OWASP/CheatSheetSeries/d815ee3f4a366c384fc1eea0d0cc4871e68a18d4/cheatsheets/Multifactor_Authentication_Cheat_Sheet.md
+    path: owasp-cs-mfa/Multifactor_Authentication_Cheat_Sheet.md
+    sha256: 7b3e8393cf7ab18f4ff16d6c429bd83a3748d2f0caa79a3a81b0e2df98a2731c
+    bytes: 38213
+  downloaded: '2026-12-24'
+- id: owasp-cs-credential-stuffing
+  title: Bourrage d’identifiants
+  publisher: OWASP
+  version: OWASP/CheatSheetSeries@d815ee3
+  language: en
+  kind: guidance
+  use: Prevention and protection
+  licence: CC BY-SA 4.0 (repository LICENSE.md). Credit OWASP; adapted text must use the same licence.
+  licence_status: verified
+  attribution: OWASP, Bourrage d’identifiants
+  files:
+  - url: https://raw.githubusercontent.com/OWASP/CheatSheetSeries/d815ee3f4a366c384fc1eea0d0cc4871e68a18d4/cheatsheets/Credential_Stuffing_Prevention_Cheat_Sheet.md
+    path: owasp-cs-credential-stuffing/Credential_Stuffing_Prevention_Cheat_Sheet.md
+    sha256: d3ad6e7fce8b568ef9dd2242dde9c2fe26ba88aa80c274407faec503625acc04
+    bytes: 17477
+  downloaded: '2026-12-24'
+- id: owasp-cs-logging
+  title: Journalisation
+  publisher: OWASP
+  version: OWASP/CheatSheetSeries@d815ee3
+  language: en
+  kind: guidance
+  use: Prevention and protection
+  licence: CC BY-SA 4.0 (repository LICENSE.md). Credit OWASP; adapted text must use the same licence.
+  licence_status: verified
+  attribution: OWASP, Journalisation
+  files:
+  - url: https://raw.githubusercontent.com/OWASP/CheatSheetSeries/d815ee3f4a366c384fc1eea0d0cc4871e68a18d4/cheatsheets/Logging_Cheat_Sheet.md
+    path: owasp-cs-logging/Logging_Cheat_Sheet.md
+    sha256: 7d7624e56d5d53e92360916e0791291e7c74c7da19d03942c7b177fd164d72f7
+    bytes: 31295
+  downloaded: '2026-12-24'

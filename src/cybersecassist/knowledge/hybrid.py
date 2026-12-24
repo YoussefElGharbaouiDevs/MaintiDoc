@@ -29,16 +29,12 @@ PUBLIC_GROUP = "all"
 ATTACK_TYPES = ["technique", "mitigation", "detection"]
 ATTACK_ID = re.compile(r"\b(?:T\d{4}(?:\.\d{3})?|M1\d{3})\b", re.IGNORECASE)
 BATCH = 16
-# Un récit (« j’ai cliqué sur… ») est mal classé par le reranker, entraîné sur des questions générales : ce préfixe
-# le rapproche du vocabulaire des procédures, en anglais comme les guides (mesures : conception §6).
-INCIDENT_PREFIX = "Incident response steps: isolate the affected system, contain, reset credentials, report. "
-# Situations où ces étapes générales éloignent du bon passage (constaté sur des captures le 2026-12-24).
+# Texte d’un e-mail ou d’une capture : dire à la recherche ce qu’on veut en faire. Une question écrite par la personne
+# est cherchée telle quelle : un préfixe anglais éloignait des fiches françaises (14 situations trouvées sur 28, 27 sans).
 FOCUS_PREFIXES = {
     # Message suspect seulement reçu : signaler, et non nettoyer un poste sain.
     "received": "Report a suspicious message without clicking: how users recognize and report phishing emails to the security team. ",
     "ransomware": "Ransomware response checklist: determine which systems were impacted by ransomware and immediately isolate them. ",
-    # Mot de passe donné ou volé : réinitialiser le compte, et non isoler le réseau.
-    "account": "Compromised user account after phishing: reset the password of the affected account, re-provision the account, audit its access and report it. ",
 }
 
 
@@ -124,6 +120,7 @@ class CorpusIndex:
 
     def _index_texts(self, chunks, revision, progress):
         known = self._known_points(CORPUS_COLLECTION, chunks[0]["source_id"], revision) if chunks else set()
+        chunks = sorted(chunks, key=lambda c: len(c["text"]))  # Longueurs proches ensemble : moins de remplissage, plus rapide.
         for offset in range(0, len(chunks), BATCH):
             batch = [c for c in chunks[offset:offset + BATCH] if self._point_id(c, revision) not in known]
             if not batch:
@@ -230,9 +227,9 @@ class CorpusIndex:
     def search(self, question, groups, sources=None, limit=7, attempt=1, visual_query="", photo=None,
                image_limit=2, per_section=2, per_source=4, incident=False, focus="", exclude=()):
         """incident : événement en cours, donc procédures des guides seulement (plus les fiches ATT&CK citées).
-        focus : avec incident, situation de FOCUS_PREFIXES, qui remplace le préfixe général.
+        focus : avec incident, situation de FOCUS_PREFIXES à placer devant le texte cherché.
         exclude : passages déjà cités puis écartés par la vérification, à remplacer au second essai."""
-        query = FOCUS_PREFIXES.get(focus, INCIDENT_PREFIX) + question if incident else question
+        query = (FOCUS_PREFIXES.get(focus, "") if incident else "") + question
         with self.lock:
             records = self.candidates(query, groups, sources, limit=30 * attempt, guides_only=incident)
             records = [r for r in records if r["id"] not in exclude]
