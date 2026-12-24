@@ -26,7 +26,7 @@ from cybersecassist.security import signup
 from cybersecassist.security.accounts import ANALYST, ROLES, authorize, login_user, logout
 from cybersecassist.security.vault import cipher
 from cybersecassist.services.incidents import store as incidents
-from cybersecassist.settings import BASE_RERANKER, api_key, data_dir, env, model_name, qdrant_url, reranker_label
+from cybersecassist.settings import BASE_RERANKER, data_dir, data_warning, destinations, env, providers, qdrant_url, reranker_label
 from cybersecassist.threat import snapshots
 
 COOKIE = "cybersecassist_session"
@@ -207,6 +207,7 @@ def create_app(search=None, assistant=None, whatsapp_transport=None, telegram_tr
                 "waiting_accounts": len(waiting or []),
                 "whatsapp": {"enabled": bool(whatsapp.settings()), "phone": whatsapp.linked_phone(path, user.uid)},
                 "telegram": {"enabled": bool(tg_config), "chat": telegram.linked_label(path, user.uid), "bot": tg_bot},
+                "destinations": destinations(), "data_warning": data_warning(),
                 "labels": {"categories": CATEGORIES, "levels": LEVEL_LABELS, "impacts": IMPACTS, "scopes": SCOPES}}
 
     @app.get("/api/admin/signups")
@@ -322,7 +323,7 @@ def create_app(search=None, assistant=None, whatsapp_transport=None, telegram_tr
 
     @app.get("/api/status")
     def status(who=Depends(session)):
-        return {"model": model_name(), "model_ready": bool(api_key()), "reranker": reranker_label(),
+        return {"models": [{"model": p.model, "host": p.label} for p in providers()], "reranker": reranker_label(),
                 "reranker_is_original": reranker_label() == BASE_RERANKER, "feeds": snapshots.status()}
 
     @app.get("/api/health")

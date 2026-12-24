@@ -1,38 +1,63 @@
 @import "tailwindcss";
 @import "@fontsource-variable/archivo/wdth.css";
 
-@theme {
-  --font-sans: "Archivo Variable", "Arial", sans-serif;
-  --color-ink: #0d2c54;
-  --color-sky: #e6f0ff;
-  --color-act: #0b57d0;
-  --color-act-deep: #083f99;
-  --color-low: #1d7f45;
-  --color-medium: #ffc21a;
-  --color-high: #f26a1b;
-  --color-critical: #c4162a;
+/* Un bleu pour agir ; jaune, orange et rouge réservés à la gravité. Pas de vert : une gravité faible ne veut pas dire « sûr ». */
+@theme static {
+  --font-sans: "Archivo Variable", "Segoe UI", Arial, sans-serif;
+  --color-ground: light-dark(#ffffff, #131417);
+  --color-sunk: light-dark(#f2f3f5, #1a1c20);
+  --color-panel: light-dark(#ffffff, #1f2126);
+  --color-picked: light-dark(#ffffff, #434956);
+  --color-line: light-dark(#dcdfe4, #363a42);
+  --color-ink: light-dark(#14161a, #f2f3f5);
+  --color-soft: light-dark(#555b66, #adb3be);
+  --color-act: light-dark(#2145dc, #93a9ff);
+  --color-act-deep: light-dark(#1833a8, #b7c5ff);
+  --color-act-ink: light-dark(#ffffff, #0f1530);
+  --color-tint: light-dark(#e8ecff, #262d4a);
+  --color-field: light-dark(#2145dc, #1a2f8f);
+  --color-low: #52617c;
+  --color-medium: #ffc533;
+  --color-high: #f5782a;
+  --color-critical: #c81e32;
+  --color-alarm: light-dark(#b3142a, #ff8e98);
+  --radius-box: 14px;
 }
 
 @layer base {
-  html { color: var(--color-ink); background: #fff; font-variant-numeric: tabular-nums; }
+  :root { color-scheme: light dark; }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+  html { color: var(--color-ink); background: var(--color-ground); font-variant-numeric: tabular-nums; }
   body { line-height: 1.5; }
-  h1, h2, h3 { font-weight: 720; font-stretch: 112%; line-height: 1.2; text-wrap: balance; }
+  h1, h2, h3 { font-weight: 680; line-height: 1.2; text-wrap: balance; letter-spacing: -.01em; }
   button, select, summary { cursor: pointer; }
-  button:disabled { cursor: not-allowed; opacity: .55; }
+  button:disabled { cursor: not-allowed; opacity: .5; }
   :focus-visible { outline: 3px solid var(--color-act); outline-offset: 2px; }
-  ::placeholder { color: var(--color-ink); opacity: 1; font-style: italic; }
+  ::placeholder { color: var(--color-soft); opacity: 1; }
+  summary { list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  dialog::backdrop { background: rgb(10 12 18 / .55); }
 }
 
 @layer components {
-  .field { @apply w-full border-2 border-ink bg-white px-3 py-2 rounded-sm; }
-  .main-button { @apply bg-act text-white font-semibold px-5 py-2.5 rounded-sm hover:bg-act-deep; }
-  .plain-button { @apply border-2 border-ink font-semibold px-4 py-2 rounded-sm hover:bg-sky; }
-  .text-button { @apply font-semibold text-act underline underline-offset-4 hover:text-act-deep; }
+  .field { @apply w-full rounded-lg border border-line bg-panel px-3 py-2.5 hover:border-soft; }
+  .main-button, .plain-button, .quiet-button { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 font-semibold transition-colors; }
+  .main-button { @apply bg-act text-act-ink hover:bg-act-deep; }
+  .plain-button { @apply border border-line bg-panel hover:border-soft hover:bg-sunk; }
+  .quiet-button { @apply px-3 text-soft hover:bg-sunk hover:text-ink; }
+  .text-link { @apply font-semibold text-act underline-offset-4 hover:underline; }
+  .box { @apply rounded-box border border-line bg-panel; }
+  .fold > summary { @apply flex items-center gap-2 font-semibold text-act; }
+  .fold > summary svg { transition: transform .15s; }
+  .fold[open] > summary svg { transform: rotate(90deg); }
 }
 
-.needle { transform-origin: 60px 60px; transition: transform .6s cubic-bezier(.3, 1.4, .5, 1); }
-.working span { animation: breathe 1.4s infinite; }
-.working span:nth-child(2) { animation-delay: .2s; }
-.working span:nth-child(3) { animation-delay: .4s; }
-@keyframes breathe { 50% { transform: scaleY(2.2); } }
-@media (prefers-reduced-motion: reduce) { .needle, .working span { animation: none; transition: none; } }
+.scale span { transform-origin: bottom; animation: rise .45s cubic-bezier(.2, .9, .3, 1) backwards; }
+.scale span:nth-child(2) { animation-delay: .07s; }
+.scale span:nth-child(3) { animation-delay: .14s; }
+.scale span:nth-child(4) { animation-delay: .21s; }
+@keyframes rise { from { transform: scaleY(.15); } }
+.turning { animation: turn .9s linear infinite; }
+@keyframes turn { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .scale span, .turning { animation: none; } * { transition: none !important; } }

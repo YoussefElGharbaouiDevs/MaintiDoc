@@ -2,11 +2,15 @@
 import json
 import re
 
-from cybersecassist.analysis.email import HEADER, INJECTION, analyze_email, looks_like_email
+from cybersecassist.analysis.email import HEADER, INJECTION, analyze_capture, analyze_email, looks_like_email
 from cybersecassist.analysis.urls import check_urls, find_urls
 from cybersecassist.threat.snapshots import CVE
 
-SUBMISSION_ID = "SOUMISSION"
+SUBMISSION_ID, CAPTURE_ID = "SOUMISSION", "CAPTURE"
+# Affirmer qu’un message est sûr serait la pire erreur : l’expéditeur contrôle tout ce que montrent l’e-mail et la capture.
+REASSURING = re.compile(r"\b(?:est|semble|paraît|is|looks|seems|appears)\s+(?:(?:tout à fait|parfaitement|bien|totally|perfectly|completely|to be)\s+)?"
+                        r"(?:sûre?|fiable|légitime|authentique|inoffensi(?:f|ve)|sans (?:danger|risque)|safe|legitimate|legit|genuine|trustworthy|harmless)\b", re.I)
+DOUBT = re.compile(r"\b(?:ne|not|never|jamais|cannot|rien|nothing|si|if|whether|vérifie[rz]?|check|verify|confirm|assure[rz]|ensure|make sure|affirme|prétend|claims?)\b|\bn[’']|n[’']t\b", re.I)
 HISTORY = re.compile(r"histori|incidents? (?:précédent|passé|similaire|récent)|déjà (?:arrivé|eu)|past incident|previous incident|similar incident|incident history", re.I)
 TICKETS = re.compile(r"tickets? ouverts?|open tickets?|tickets? en cours", re.I)
 ASSET = re.compile(r"\b(?:SRV|PC|APP|NET)-[A-Z0-9]+(?:-[A-Z0-9]+)*\b", re.I)
@@ -58,6 +62,21 @@ def record(analysis):
     content["body_excerpt"] = email["body"][:1200]
     return {"id": SUBMISSION_ID, "type": "observation", "title": "E-mail transmis", "section": "Analyse statique",
             "text": json.dumps(content, ensure_ascii=False)}
+
+
+def capture_record(observation):
+    """Ce que montre une capture, citable comme observation : la lecture vient du modèle et l’image peut être fausse."""
+    text = (observation.get("visible_text") or "").strip()
+    if not text:  # Image illisible ou sans texte : rien de précis à citer.
+        return None
+    content = {**analyze_capture(text), "visible_text": text[:1200], "summary": observation.get("summary", "")}
+    return {"id": CAPTURE_ID, "type": "observation", "title": "Capture transmise", "section": "Lecture à confirmer",
+            "text": json.dumps(content, ensure_ascii=False)}
+
+
+def reassures(answer):
+    """Vrai si une phrase présente un message comme sûr, sans négation ni réserve."""
+    return any(REASSURING.search(part) and not DOUBT.search(part) for part in re.split(r"[.;!?\n]+", answer))
 
 
 def summary(analysis):

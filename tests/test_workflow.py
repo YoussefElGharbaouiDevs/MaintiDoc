@@ -9,7 +9,7 @@ from PIL import Image
 from langgraph.types import Command
 
 from cybersecassist.agent import model as model_module
-from cybersecassist.agent.graph import build_graph, table_definition
+from cybersecassist.agent.graph import REASSURANCE, build_graph, table_definition
 from cybersecassist.agent.schemas import Verdict
 from cybersecassist.settings import DEFAULT_DOMAIN_FILE
 from tests.fixtures import FixtureModels, SanCase, fixture_graph
@@ -142,6 +142,24 @@ class CybersecWorkflowTests(unittest.TestCase):
         self.assertNotIn("Hors sujet.", first)
         self.assertIn("Hors sujet.", second)
         self.assertTrue(state["supported"])
+
+    def test_a_screenshot_can_be_cited_as_an_observation(self):
+        self.api.answers = [answered("CAPTURE", "g/t1")]
+        self.api.verdicts = [{"supported": True, "supporting_citations": ["CAPTURE", "g/t1"], "reason": "Oui."}]
+        state = self.ask(photo=png())
+        self.assertEqual((state["supported"], state["answer"]["citations"]), (True, ["CAPTURE", "g/t1"]))
+        self.assertEqual((state["capture"]["type"], "faux.test" in state["capture"]["text"]), ("observation", True))
+        for request in self.api.requests[-2:]:  # Rédaction et vérification : la capture est transmise, l’adresse est masquée.
+            sent = request["messages"][-1]["content"][0]["text"]
+            self.assertIn("CAPTURE", sent)
+            self.assertNotIn("paie@", sent)
+
+    def test_a_reassuring_answer_about_a_screenshot_is_refused_without_asking_the_model(self):
+        self.api.answers = [{**answered("CAPTURE"), "answer": ["Ce message est sûr."]}] * 2
+        state = self.ask(photo=png())
+        self.assertEqual((state["attempt"], state["supported"], state["answer"]["status"]), (2, False, "needs_clarification"))
+        self.assertEqual(state["reason"], REASSURANCE)
+        self.assertNotIn("sûr", state["answer"]["answer"])
 
     def test_invalid_output_gets_a_second_attempt(self):
         self.api.answers = ['{"status": "answ', answered("g/t1")]

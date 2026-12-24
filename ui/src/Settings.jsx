@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { call, day } from "./api.js";
-import { Notice, Page, useAction } from "./parts.jsx";
+import { Choices, Notice, Page, useAction } from "./parts.jsx";
+import { applyTheme, theme } from "./theme.js";
 
-const FEEDS = { kev: "CISA KEV", nvd: "NVD", epss: "EPSS", openphish: "OpenPhish" };
+const FEEDS = { kev: ["CISA KEV", "failles exploitées"], nvd: ["NVD", "fiches CVE"], epss: ["EPSS", "risque d’exploitation"], openphish: ["OpenPhish", "liens piégés"] };
+
+const Section = ({ title, children }) => (
+  <section className="grid gap-x-10 gap-y-3 border-t border-line py-7 first:border-0 first:pt-0 md:grid-cols-[13rem_minmax(0,1fr)]"><h2 className="text-lg">{title}</h2><div className="min-w-0 space-y-4">{children}</div></section>
+);
 
 function Accounts({ onChange }) {
   const [data, setData] = useState(null);
@@ -17,61 +22,63 @@ function Accounts({ onChange }) {
     run(async () => { await call(`admin/signups/${id}`, { method: "POST", json: { accept, role: values.get("role"), group: values.get("group") } }); await load(); onChange(); });
   };
   return (
-    <section className="border-t-2 border-ink py-6">
-      <h2 className="mb-3 text-xl">Comptes en attente</h2>
-      {data.requests.length === 0 && <p>Aucune demande.</p>}
+    <Section title="Comptes en attente">
+      {data.requests.length === 0 && <p className="text-soft">Aucune demande.</p>}
       {data.requests.map((r) => (
-        <form key={r.id} onSubmit={(e) => decide(e, r.id)} className="mb-4 flex flex-wrap items-end gap-3">
-          <p className="w-40 py-2 font-semibold [overflow-wrap:anywhere]">{r.login}</p>
-          <label>Rôle<select name="role" className="field mt-1"><option value="employee">Employé</option><option value="analyst">Analyste</option></select></label>
-          <label className="w-36">Groupe<input name="group" className="field mt-1" defaultValue={data.group} required /></label>
+        <form key={r.id} onSubmit={(e) => decide(e, r.id)} className="box flex flex-wrap items-end gap-3 p-4">
+          <p className="w-full font-semibold [overflow-wrap:anywhere]">{r.login}</p>
+          <label className="text-sm">Rôle<select name="role" className="field mt-1 text-base"><option value="employee">Employé</option><option value="analyst">Analyste</option></select></label>
+          <label className="w-36 text-sm">Groupe<input name="group" className="field mt-1 text-base" defaultValue={data.group} required /></label>
           <button className="main-button" value="yes" disabled={busy}>Accepter</button>
           <button className="plain-button" value="no" disabled={busy}>Refuser</button>
         </form>
       ))}
       <Notice error>{error}</Notice>
-    </section>
+    </Section>
+  );
+}
+
+/** Liaison d’une messagerie : même parcours pour Telegram et WhatsApp. */
+function Channel({ me, refresh, name, path, enabled, linked, servers, target }) {
+  const [code, setCode] = useState(null);
+  const [run, { busy, error }] = useAction();
+  return (
+    <Section title={name}>
+      {!enabled ? <p className="text-soft">Non activé sur ce serveur.</p> : linked ? (
+        <><p>{linked}</p><button className="plain-button" disabled={busy} onClick={() => run(async () => { await call(path, { method: "DELETE" }); setCode(null); await refresh(); })}>Dissocier {name}</button></>
+      ) : code ? <Notice>Envoyez <strong>LIER {code.code}</strong> {target}. Le code est valable {code.minutes} minutes.</Notice>
+        : <><p className="max-w-[65ch] text-soft">Posez vos questions depuis {name}. Les messages passent par les serveurs de {servers}, puis de {me.destinations} : n’y envoyez ni mot de passe ni donnée confidentielle. {me.data_warning}</p><button className="main-button" disabled={busy} onClick={() => run(async () => setCode(await call(`${path}/code`, { method: "POST" })))}>Lier mon {name}</button></>}
+      <Notice error>{error}</Notice>
+    </Section>
   );
 }
 
 export default function Settings({ me, refresh }) {
   const [status, setStatus] = useState(null);
-  const [code, setCode] = useState(null);
-  const [tgCode, setTgCode] = useState(null);
-  const [run, { busy, error }] = useAction();
+  const [look, setLook] = useState(theme);
   useEffect(() => { call("status").then(setStatus).catch(() => setStatus(null)); }, []);
   return (
     <Page title="Réglages">
-      <section className="pb-6">
-        <h2 className="mb-3 text-xl">Votre compte</h2>
-        <p>{me.login}, {me.analyst ? "analyste" : "employé"} du groupe {me.group}.</p>
-      </section>
-      <section className="border-t-2 border-ink py-6">
-        <h2 className="mb-3 text-xl">Telegram</h2>
-        {!me.telegram?.enabled ? <p>Telegram n’est pas activé sur ce serveur.</p> : me.telegram.chat ? (
-          <><p>Lié au compte Telegram {me.telegram.chat}.</p><button className="plain-button mt-3" disabled={busy} onClick={() => run(async () => { await call("telegram", { method: "DELETE" }); refresh(); })}>Dissocier Telegram</button></>
-        ) : tgCode ? <Notice>Envoyez <strong>LIER {tgCode.code}</strong> {me.telegram.bot ? <>à <strong>@{me.telegram.bot}</strong></> : "au bot Telegram du service"}. Le code est valable {tgCode.minutes} minutes.</Notice>
-          : <><p className="max-w-[65ch]">Posez vos questions depuis Telegram (texte ou capture d’écran). Les messages passent par les serveurs de Telegram, puis de Groq : n’y envoyez ni mot de passe ni donnée confidentielle.</p><button className="main-button mt-3" disabled={busy} onClick={() => run(async () => setTgCode(await call("telegram/code", { method: "POST" })))}>Lier mon Telegram</button></>}
-        <Notice error>{error}</Notice>
-      </section>
-      <section className="border-t-2 border-ink py-6">
-        <h2 className="mb-3 text-xl">WhatsApp</h2>
-        {!me.whatsapp.enabled ? <p>WhatsApp n’est pas activé sur ce serveur.</p> : me.whatsapp.phone ? (
-          <><p>Lié au numéro qui finit par {me.whatsapp.phone}.</p><button className="plain-button mt-3" disabled={busy} onClick={() => run(async () => { await call("whatsapp", { method: "DELETE" }); refresh(); })}>Dissocier WhatsApp</button></>
-        ) : code ? <Notice>Envoyez <strong>LIER {code.code}</strong> au numéro WhatsApp du service. Le code est valable {code.minutes} minutes.</Notice>
-          : <><p className="max-w-[65ch]">Posez vos questions depuis WhatsApp. Les messages passent par les serveurs de Meta, puis de Groq : n’y envoyez ni mot de passe ni donnée confidentielle.</p><button className="main-button mt-3" disabled={busy} onClick={() => run(async () => setCode(await call("whatsapp/code", { method: "POST" })))}>Lier mon WhatsApp</button></>}
-        <Notice error>{error}</Notice>
-      </section>
+      <Section title="Votre compte"><p><strong>{me.login}</strong>, {me.analyst ? "analyste" : "employé"} du groupe {me.group}{me.admin ? ", administrateur" : ""}</p></Section>
+      <Section title="Apparence"><Choices label="Thème" value={look} options={[["auto", "Automatique"], ["light", "Clair"], ["dark", "Sombre"]]} onChange={(v) => { setLook(v); applyTheme(v); }} /></Section>
       {me.admin && <Accounts onChange={refresh} />}
+      <Channel me={me} refresh={refresh} name="Telegram" path="telegram" enabled={me.telegram?.enabled} linked={me.telegram?.chat && `Lié au compte ${me.telegram.chat}.`} servers="Telegram" target={me.telegram?.bot ? <>à <strong>@{me.telegram.bot}</strong></> : "au bot Telegram du service"} />
+      <Channel me={me} refresh={refresh} name="WhatsApp" path="whatsapp" enabled={me.whatsapp.enabled} linked={me.whatsapp.phone && `Lié au numéro qui finit par ${me.whatsapp.phone}.`} servers="Meta" target="au numéro WhatsApp du service" />
       {status && (
-        <section className="border-t-2 border-ink py-6">
-          <h2 className="mb-3 text-xl">Modèles et données de menace</h2>
-          <p>Modèle : {status.model}, hébergé par Groq</p>
-          {!status.model_ready && <Notice error>Aucune clé d’API : ajoutez GROQ_API_KEY dans le fichier .env, puis redémarrez l’application.</Notice>}
-          <p className="[overflow-wrap:anywhere]">Reranker : {status.reranker}</p>
-          {status.reranker_is_original && <Notice>Le reranker affiné est absent : la version d’origine est utilisée.</Notice>}
-          <ul className="mt-3">{Object.entries(status.feeds).map(([k, f]) => <li key={k}><strong>{FEEDS[k]}</strong> : {f.available ? `${f.rows.toLocaleString("fr-FR")} entrées, copie du ${day(f.snapshot_date)}` : "à télécharger"}{f.warning ? `. ${f.warning}` : ""}</li>)}</ul>
-        </section>
+        <>
+          <Section title="Modèles">
+            {status.models.map((m, i) => <p key={m.model} className="[overflow-wrap:anywhere]"><strong>{m.model}</strong><span className="block text-sm text-soft">{i ? "En relais" : "En premier"}, hébergé par {m.host}</span></p>)}
+            {!status.models.length && <Notice error>Aucune clé d’API : ajoutez GROQ_API_KEY ou GEMINI_API_KEY dans le fichier .env, puis redémarrez l’application.</Notice>}
+            <p className="[overflow-wrap:anywhere]"><strong>{status.reranker}</strong><span className="block text-sm text-soft">Classe les passages, sur cette machine</span></p>
+            {status.reranker_is_original && <Notice>Le reranker affiné est absent : la version d’origine est utilisée.</Notice>}
+          </Section>
+          <Section title="Données de menace">
+            <ul className="grid gap-3 sm:grid-cols-2">{Object.entries(status.feeds).map(([k, f]) => (
+              <li key={k} className="box p-4"><p className="font-semibold">{FEEDS[k][0]}</p><p className="text-sm text-soft">{FEEDS[k][1]}</p>
+                <p className="mt-2 text-2xl font-bold">{f.available ? f.rows.toLocaleString("fr-FR") : "À télécharger"}</p>{f.available && <p className="text-sm text-soft">Copie du {day(f.snapshot_date)}</p>}
+                {f.warning && <p className="mt-1 text-sm font-semibold text-alarm">{f.warning}</p>}</li>))}</ul>
+          </Section>
+        </>
       )}
     </Page>
   );

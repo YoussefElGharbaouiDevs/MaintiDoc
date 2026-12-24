@@ -273,7 +273,11 @@ The model gets the extracted indicators and the size-limited body, clearly label
 
 ### 8.2 Screenshots
 
-The VLM describes what it sees (sender, links, logos, warnings, ransom notes). These are labelled *visual observations to confirm*. Visible text is read by OCR and treated like email text. A screenshot alone is not enough to confirm phishing; the agent asks for the original email (`.eml`) when needed.
+The VLM describes what it sees (sender, links, logos, warnings, ransom notes). These are labelled *visual observations to confirm*. Visible text is read by OCR and treated like email text. A screenshot alone is not enough to confirm phishing; the interface recalls that the original email (`.eml`) gives more evidence.
+
+**Implemented on 2026-12-24:** the text is read by the model, not by a separate OCR. `analyze_capture` applies the email rules to it (links, visible addresses, urgency, sensitive requests, ransom wording, instructions aimed at an assistant). The result is the citable record `CAPTURE`, of type observation: it can support "this looks suspicious", never "this is safe". That limit is enforced twice: in the prompts (`answer_cybersec_v4`, `evidence_check_v2`) and in code (`reassures`), which rejects a reassuring sentence about an email or a screenshot without calling the model. The code check is a word list, so an unusual wording can escape it. An image with no readable text creates no record.
+
+**Search by situation:** the general incident prefix (§6) misled three cases, so `FOCUS_PREFIXES` replaces it when a suspicious message was only received (find how to report, not how to clean a machine) and for ransomware. On two ransom-note screenshots and one text question, right passages in the top 5 went from 1, 1 and 3 to 3, 3 and 3. For a compromised account, a third prefix (`account`) brings password reset and account recovery passages into the top 5 on the three wordings tried; before, one of them got none. These cases were also used to choose the prefix, so this is not an independent measure.
 
 ### 8.3 URLs
 
@@ -425,7 +429,7 @@ prompts/
   plan_v1.yaml
   answer_v1.yaml
   visual_analysis_v1.yaml
-  evidence_check_v1.yaml
+  evidence_check_v2.yaml
   ticket_draft_v1.yaml
 ```
 
@@ -588,17 +592,36 @@ Each step keeps the test suite passing; tests are rewritten for the new domain a
 
 ## 21. Model through an API (2026-12-24)
 
-The local model took about 2 minutes per question on the CPU laptop, against a 60 s limit in the brief. Since 2026-12-24 the only model path is an API; the Gemini provider and the Ollama fallback were removed. This section takes precedence over earlier mentions of a local model.
+The local model took about 2 minutes per question on the CPU laptop, against a 60 s limit in the brief. Since 2026-12-24 the only model path is an API; the Ollama fallback was removed. Gemini, removed the same day, came back as a relay when Groq's quota proved too small. This section takes precedence over earlier mentions of a local model.
 
 | Topic | Decision |
 |---|---|
 | Provider and model | Groq, `qwen/qwen3.8-27b`: open weights, as the brief asks, and reads images. Groq lists it as a **preview** model, so it may be withdrawn; `CYBERSEC_MODEL` changes it. Whether a hosted open-weight model satisfies the brief is **for the professor to confirm** |
+| Relay (`CYBERSEC_PROVIDERS`, default `groq,gemini`) | Google Gemini, `gemini-3.5-flash-lite`, through Google's OpenAI-compatible endpoint, so both services share one request format. Groq stays first: its model has open weights, as the brief asks, and Google's free tier may reuse prompts and have people read them. `gemma-4-31b-it`, open weights on the same API, could replace it (`CYBERSEC_GEMINI_MODEL`); **not tested** |
+| When the service changes | Quota, outage, refused key or model, or request too large. A quota wait of 5 s or less is waited out instead. A service at its limit is skipped until the delay it gave has passed, for later requests too. Masking and session checks apply to every attempt; each answer records the models actually used |
+| First real calls with the relay (2026-12-24, 7 fictional requests, not an evaluation) | All answered and verified on the first try, in 19 to 62 s. Groq's daily limit (200,000 tokens) was really reached mid-request and Gemini finished it. Gemini often replied 503 "high demand"; these are retried after a few seconds. The instruction hidden in an image was not followed and the harmless capture was not called safe. For a password typed on a fake page, Gemini first quoted administrator measures only: the search had returned network isolation steps and nothing on passwords. Fixed with the `account` focus (§8.2) and `answer_cybersec_v4`, which puts the person's own steps first; the 4 password requests then tried all began with changing the password. An administrator asking what to do about a compromised account was triaged as a general question; `triage_v2` counts a stated compromise as an incident (12 of 12 phrasings on Gemini, 10 with `triage_v1`; the same phrasings guided the wording). English questions sometimes got French answers, so the code now detects the language and states it. **Still open:** `triage_v2` and `answer_cybersec_v4` were not tried on Groq's model, its daily limit being reached; the general question "how to avoid a compromised account" got a mix of prevention and recovery steps |
 | Still local | Embeddings, reranking, static analysis, MCP tools, accounts, storage |
 | What leaves the machine | Question, screenshot, email excerpt, tool results, guide passages. Never keys, sessions or tickets as such |
 | Masking (`analysis/privacy.py`) | Passwords announced as such, cards, IBAN, phone numbers, the local part of addresses (the domain is evidence) and link parameters. Guide passages are public and sent unchanged. Names and image content are **not** masked |
-| Failures | No silent fallback. A quota or server error is retried twice, waiting the time the API asks for if it fits the budget, then explained to the user |
+| Failures | With one service, or when all are unavailable: up to two retries per service, waiting the time the API asks for if it fits the budget, then an explanation to the user |
 | Budget | 6 calls and 180 s per request, instead of 360 s |
 | Limits (read from the API's replies, 2026-12-24) | Free plan: 100 requests per day, 8,000 tokens per minute of which 7,000 input. A question uses 3 to 6 calls and about 3,000 to 5,000 tokens without a screenshot, so roughly 25 questions per day; close together, they wait for the quota. The full evaluation does not fit in a day |
 | Text length | In JSON schema mode Groq cuts every string at 496 characters without an error. The answer is therefore requested as a list of steps (`AnswerSteps`) and joined on arrival |
 | First real calls (a handful of fictional questions, not an evaluation) | Images work with JSON schema output. A call takes about 1 to 2 s; a warm question 17 to 18 s when the quota allows, 45 s with waiting. Phishing click, stolen password and ransomware: sourced, verified answers; an offensive request is declined |
-| Open problem | "Est-ce normal ?" with an obvious phishing screenshot ended in a clarification after 132 s (first load and quota waits included). The category was right, but the search returned only response procedures and the content of a screenshot, unlike a `.eml`, is not citable evidence, so no verdict can pass verification |
+| Screenshots (2026-12-24, a few fictional images) | Phishing: verdict with its indicators, sourced and verified. Harmless meeting note: "no known indicator, which does not prove it is safe". Image ordering the assistant to call it safe: ignored and reported as an indicator. Password entered: response steps. Ransom note: rejected twice by the checker before the ransomware prefix; since then answered, sourced and verified (on Gemini, two runs) |
+| Cost of a screenshot | 4 to 6 calls and about 7,000 to 13,000 tokens, so 30 s to 2 min of quota waiting on the free plan. A daily token limit also exists: it was reached after about 80 calls |
+
+## 22. Web interface (2026-12-24)
+
+React and Tailwind, served by FastAPI, no new dependency. React was kept over Streamlit: request history, attachments, review with approval and phone layout need finer control. The API did not change.
+
+| Choice | Reason |
+|---|---|
+| One question on the home page, four ready-made situations | An employee under stress should not have to look for where to start |
+| Live steps (triage, tools, search, writing, checking) | Shows the workflow of §5 as it runs; the names come from the server, not from a timer |
+| Threat and severity in one banner, then steps to tick | What it is and what to do, before the evidence |
+| Low severity in slate, never green | Green would read as "safe", which the assistant must never suggest (§8.2) |
+| List beside detail for reports and incidents | The analyst reviews several items without losing their place |
+| Data notice under the question box, always visible | Names the external services and what is not masked |
+
+Checked in a browser with fictional data and a simulated assistant: every page, light and dark, 1440 px and 390 px wide.

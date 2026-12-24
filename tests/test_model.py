@@ -12,9 +12,9 @@ from PIL import Image
 from pydantic import ValidationError
 
 from cybersecassist.agent import model
-from cybersecassist.settings import DEFAULT_DOMAIN_FILE, DEFAULT_MODEL, api_url, load_env_file, model_name
+from cybersecassist.settings import DEFAULT_DOMAIN_FILE, DEFAULT_GEMINI_MODEL, DEFAULT_MODEL, api_url, data_warning, destinations, load_env_file, model_name, providers
 
-KEY = "cle-factice"
+KEY, GEMINI_KEY = "cle-factice", "autre-cle-factice"
 
 
 def png():
@@ -41,16 +41,18 @@ class ModelTests(unittest.TestCase):
         environment = patch.dict(os.environ, {"CYBERSEC_DOMAIN": str(DEFAULT_DOMAIN_FILE), "GROQ_API_KEY": KEY})
         environment.start()
         self.addCleanup(environment.stop)
-        for name in ("CYBERSEC_MODEL", "CYBERSEC_API_URL", "MAINTIDOC_MODEL"):
+        for name in ("GEMINI_API_KEY", "CYBERSEC_PROVIDERS", "CYBERSEC_GEMINI_MODEL", "CYBERSEC_MODEL", "CYBERSEC_API_URL", "MAINTIDOC_MODEL"):
             os.environ.pop(name, None)
         for target, name, value in ((model.httpx, "post", post), (model.time, "sleep", self.sleep)):
             patcher = patch.object(target, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
         self.slept = []
+        model.COOLDOWN.clear()
+        self.addCleanup(model.COOLDOWN.clear)
 
     def sleep(self, seconds):
-        self.slept.append(seconds)
+        self.slept.append(round(seconds, 1))
 
     def sent(self):
         return json.dumps([r["json"] for r in self.requests], ensure_ascii=False)
@@ -126,6 +128,115 @@ class ModelTests(unittest.TestCase):
         self.responses = [reply({}, 503)] * 3
         with self.assertRaisesRegex(RuntimeError, "indisponible"):
             model.ApiModel().intent("x")
+
+    def both(self, order=""):
+        context = patch.dict(os.environ, {"GEMINI_API_KEY": GEMINI_KEY, "CYBERSEC_PROVIDERS": order})
+        context.start()
+        self.addCleanup(context.stop)
+
+    def hosts(self):
+        return ["gemini" if "googleapis" in r["url"] else "groq" for r in self.requests]
+
+    def test_a_reached_quota_switches_at_once_and_is_remembered(self):
+        self.both()
+        self.responses = [reply({}, 429, **{"retry-after": "958"}), reply('{"incident": true}'), reply('{"incident": false}'), reply('{"incident": true}')]
+        checks = []
+        api = model.ApiModel(check_session=lambda: checks.append(1))
+        self.assertTrue(api.intent("x").incident)
+        self.assertFalse(api.intent("x").incident)
+        self.assertTrue(model.ApiModel().intent("x").incident)  # Demande suivante : Groq n’est pas rappelé pour rien.
+        self.assertEqual((self.hosts(), self.slept, len(checks)), (["groq", "gemini", "gemini", "gemini"], [], 3))
+        self.assertEqual(api.versions["model"], DEFAULT_GEMINI_MODEL)
+        model.COOLDOWN.update({p: 0.0 for p in model.COOLDOWN})  # Le délai est passé : retour au service préféré.
+        self.responses = [reply('{"incident": true}')]
+        api.intent("x")
+        self.assertEqual((self.hosts()[-1], api.versions["model"]), ("groq", f"{DEFAULT_GEMINI_MODEL} + {DEFAULT_MODEL}"))
+
+    def test_each_service_gets_only_its_own_key_model_and_options(self):
+        self.both()
+        self.responses = [reply({}, 429, **{"retry-after": "60"}), reply('{"incident": true}')]
+        model.ApiModel().intent("mot de passe : Azerty!99")
+        groq, gemini = self.requests
+        self.assertEqual((groq["headers"]["Authorization"], gemini["headers"]["Authorization"]), (f"Bearer {KEY}", f"Bearer {GEMINI_KEY}"))
+        self.assertEqual((gemini["json"]["model"], "reasoning_effort" in gemini["json"]), (DEFAULT_GEMINI_MODEL, False))
+        self.assertGreater(gemini["json"]["max_completion_tokens"], groq["json"]["max_completion_tokens"])
+        self.assertEqual(gemini["json"]["messages"], groq["json"]["messages"])
+        self.assertNotIn("Azerty", self.sent())
+        self.assertNotIn(KEY, repr(providers()))
+
+    def test_a_brief_outage_is_retried_soon_when_the_other_service_is_at_its_limit(self):
+        self.both()
+        self.responses = [reply({}, 429, **{"retry-after": "607"}), reply({}, 503), reply('{"incident": true}')]
+        model.ApiModel().intent("x")
+        self.assertEqual((self.hosts(), self.slept), (["groq", "gemini", "gemini"], [4.0]))
+
+    def test_a_short_wait_keeps_the_preferred_service(self):
+        self.both()
+        self.responses = [reply({}, 429, **{"retry-after": "2"}), reply('{"incident": true}')]
+        model.ApiModel().intent("x")
+        self.assertEqual((self.hosts(), self.slept), (["groq", "groq"], [2.0]))
+
+    def test_outage_refusal_and_oversized_request_also_switch(self):
+        self.both()
+        for failure in (httpx.ConnectError("coupure"), httpx.ReadTimeout("lent"), reply({}, 503), reply({}, 401), reply({}, 404), reply({}, 413)):
+            model.COOLDOWN.clear()
+            self.requests.clear()
+            self.responses = [failure, reply('{"incident": true}')]
+            with self.subTest(failure=str(failure)):
+                self.assertTrue(model.ApiModel().intent("x").incident)
+                self.assertEqual((self.hosts(), self.slept), (["groq", "gemini"], []))
+
+    def test_order_can_put_gemini_first_and_read_its_errors(self):
+        self.both("gemini, groq")
+        quota = httpx.Response(429, json=[{"error": {"code": 429, "details": [{"@type": "x"}, {"retryDelay": "41.5s"}]}}])
+        self.responses = [quota, reply('{"incident": true}')]
+        model.ApiModel().intent("x")
+        self.assertEqual(self.hosts(), ["gemini", "groq"])
+        self.assertEqual(model._quota_wait(quota, 1.0), 41.5)
+        with patch.dict(os.environ, {"CYBERSEC_PROVIDERS": "gemini"}):
+            model.COOLDOWN.clear()
+            self.responses = [httpx.Response(400, json=[{"error": {"code": 400, "message": "Please pass a valid API key"}}])]
+            with self.assertRaisesRegex(RuntimeError, "GEMINI_API_KEY"):
+                model.ApiModel().intent("x")
+
+    def test_when_both_quotas_are_reached_the_shortest_wait_is_used_or_explained(self):
+        self.both()
+        self.responses = [reply({}, 429, **{"retry-after": "40"}), reply({}, 429, **{"retry-after": "20"}), reply('{"incident": true}')]
+        model.ApiModel().intent("x")
+        self.assertEqual((self.hosts(), self.slept), (["groq", "gemini", "gemini"], [20.0]))
+        model.COOLDOWN.clear()
+        self.responses = [reply({}, 429, **{"retry-after": "3600"}), reply({}, 429, **{"retry-after": "3600"})]
+        with self.assertRaisesRegex(RuntimeError, "quota"):
+            model.ApiModel().intent("x")
+
+    def test_providers_follow_the_keys_and_the_notice_names_them(self):
+        self.assertEqual((destinations(), data_warning()), ("Groq", ""))
+        self.both()
+        self.assertEqual([p.name for p in providers()], ["groq", "gemini"])
+        self.assertIn("Groq ou Google", destinations())
+        self.assertIn("relire", data_warning())
+        with patch.dict(os.environ, {"CYBERSEC_PROVIDERS": "groq"}):  # Clé présente, mais service écarté : rien ne lui est envoyé.
+            self.assertEqual(([p.name for p in providers()], data_warning()), (["groq"], ""))
+        with patch.dict(os.environ, {"CYBERSEC_PROVIDERS": "groq,autre"}), self.assertRaisesRegex(ValueError, "autre"):
+            providers()
+
+    def test_english_questions_are_answered_in_english(self):
+        for text in ("I'm a sysadmin. One of our user accounts is compromised, what steps should I take?", "Is this email safe?", "What do I do?"):
+            self.assertTrue(model.in_english(text), text)
+        for text in ("Je suis administrateur : un compte utilisateur est compromis, quelles mesures prendre ?", "Que faire ?", "CVE-2024-3400", "",
+                     "Est-ce que le mail « your account is locked » est normal, et que dois-je faire ?"):
+            self.assertFalse(model.in_english(text), text)
+        state = {"question": "What do I do?", "search": {"evidence": [{"id": "g/1", "type": "texte", "text": "x"}], "images": []}}
+        content = json.dumps({"status": "answered", "answer": ["Reset it."], "citations": ["g/1"], "uncertainties": []})
+        self.responses = [reply(content), reply(content)]
+        model.ApiModel().answer(state)
+        model.ApiModel().answer({**state, "question": "Que faire ?"})
+        self.assertEqual(["Write answer and uncertainties in English." in json.dumps(r["json"]) for r in self.requests], [True, False])
+
+    def test_long_side_texts_are_cut_instead_of_refused(self):
+        self.responses = [reply(json.dumps({"visible_text": "a" * 5000, "summary": "b" * 900}))]
+        seen = model.ApiModel(png()).observe()
+        self.assertEqual((len(seen.visible_text), len(seen.summary)), (2000, 400))
 
     def test_output_that_breaks_the_schema_is_a_validation_error(self):
         for response in (reply({"code": "json_validate_failed"}, 400), reply(""), reply('{"incident": ')):

@@ -17,12 +17,13 @@ from cybersecassist.api import store
 from cybersecassist.api.images import MAX_BYTES, clean_image
 from cybersecassist.security.accounts import authorize, fingerprint, open_session
 from cybersecassist.security.vault import seal, unseal
+from cybersecassist.settings import data_warning, destinations
 
 log = logging.getLogger("cybersecassist")
 GRAPH = "https://graph.facebook.com"
 CODE = re.compile(r"^\s*(?:lier|link)\s+([A-Z0-9]{8})\s*$", re.I)
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-NOTICE = "Les messages passent par les serveurs de Meta, puis de Groq (modèle) : n’envoyez ni mot de passe ni donnée confidentielle."
+NOTICE = f"Les messages passent par les serveurs de Meta, puis de {destinations()} (modèle) : n’envoyez ni mot de passe ni donnée confidentielle. {data_warning()}".strip()
 HELP = ("Ce numéro n’est pas lié à un compte. Dans l’application web, ouvrez Réglages puis WhatsApp, et envoyez ici le code "
         "affiché, par exemple : LIER ABCD2345. " + NOTICE)
 

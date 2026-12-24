@@ -1,51 +1,99 @@
-import { useState } from "react";
+import { Component, useEffect, useRef, useState } from "react";
+import Icon from "./icons.jsx";
 
 export const LEVELS = ["low", "medium", "high", "critical"];
-const FILL = { low: "var(--color-low)", medium: "var(--color-medium)", high: "var(--color-high)", critical: "var(--color-critical)" };
-const BADGE = { low: "bg-low text-white", medium: "bg-medium text-ink", high: "bg-high text-ink", critical: "bg-critical text-white" };
+const DOT = { low: "bg-low", medium: "bg-medium", high: "bg-high", critical: "bg-critical" };
+/** Couleurs fixes dans les deux thèmes : le texte noir ou blanc est choisi pour rester lisible sur chacune. */
+export const FILL = { low: "bg-low text-white", medium: "bg-medium text-[#14161a]", high: "bg-high text-[#14161a]", critical: "bg-critical text-white" };
 
-function wedge(index) {
-  const point = (turn, radius) => {
-    const angle = Math.PI * (1 - turn);
-    return `${60 + radius * Math.cos(angle)} ${60 - radius * Math.sin(angle)}`;
-  };
-  const [from, to] = [index / 4 + 0.006, (index + 1) / 4 - 0.006];
-  return `M${point(from, 56)}A56 56 0 0 1 ${point(to, 56)}L${point(to, 27)}A27 27 0 0 0 ${point(from, 27)}Z`;
-}
-
-/** Cadran de gravité, sur le modèle des panneaux de risque d’incendie. */
-export function Dial({ level, label }) {
-  const index = LEVELS.indexOf(level);
-  return (
-    <svg viewBox="0 0 120 68" className="w-40 shrink-0" role="img" aria-label={`Gravité proposée : ${label}`}>
-      {LEVELS.map((name, i) => (
-        <path key={name} d={wedge(i)} fill={FILL[name]} stroke={i === index ? "var(--color-ink)" : "none"} strokeWidth="2.5" />
-      ))}
-      <g className="needle" style={{ transform: `rotate(${-90 + (index + 0.5) * 45}deg)` }}>
-        <path d="M57.5 60 60 18l2.5 42z" fill="var(--color-ink)" />
-      </g>
-      <circle cx="60" cy="60" r="6" fill="var(--color-ink)" />
-    </svg>
-  );
-}
+export const Dot = ({ level }) => <span aria-hidden="true" className={`block size-2.5 shrink-0 rounded-full ${DOT[level] ?? "bg-line"}`} />;
 
 export const Badge = ({ level, children }) => (
-  <span className={`inline-block w-20 shrink-0 rounded-sm px-2 py-0.5 text-center text-sm font-semibold ${BADGE[level]}`}>{children}</span>
+  <span className={`inline-flex shrink-0 rounded-md px-2 py-0.5 text-sm font-semibold ${FILL[level]}`}>{children}</span>
 );
 
 export const Notice = ({ error, children }) =>
   children ? (
-    <p role={error ? "alert" : "status"} className={`border-l-8 px-4 py-2 ${error ? "border-critical bg-white" : "border-act bg-sky"}`}>{children}</p>
+    <div role={error ? "alert" : "status"} className={`flex gap-3 rounded-lg px-4 py-3 ${error ? "bg-critical text-white" : "bg-tint"}`}>
+      <Icon name={error ? "warn" : "check"} className="mt-0.5" /><div className="min-w-0 [overflow-wrap:anywhere]">{children}</div>
+    </div>
   ) : null;
 
-export function Working({ children }) {
+export const Fold = ({ label, children, className = "" }) => (
+  <details className={`fold ${className}`}><summary><Icon name="chevron" size={16} />{label}</summary><div className="mt-2">{children}</div></details>
+);
+
+export const Empty = ({ title, children }) => (
+  <div className="rounded-box bg-sunk px-6 py-12 text-center"><p className="text-lg font-semibold">{title}</p><p className="mx-auto mt-1 max-w-md text-soft">{children}</p></div>
+);
+
+export const Page = ({ title, lead, children, action }) => (
+  <section className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-10">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div><h1 className="text-3xl">{title}</h1>{lead && <p className="mt-1 text-soft">{lead}</p>}</div>
+      {action}
+    </div>
+    {children}
+  </section>
+);
+
+/** Une page qui échoue affiche un message, jamais un écran vide. Cas courant : interface mise à jour, serveur pas encore redémarré. */
+export class Guard extends Component {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    return this.state.failed ? (
+      <div className="mx-auto max-w-3xl space-y-4 p-4 sm:p-8">
+        <Notice error>Cette page n’a pas pu s’afficher. Si l’application vient d’être mise à jour, arrêtez le serveur, relancez-le, puis rechargez la page.</Notice>
+        <button className="plain-button" onClick={() => location.reload()}>Recharger la page</button>
+      </div>
+    ) : this.props.children;
+  }
+}
+
+/** Liste à gauche, détail à droite ; sur téléphone, le détail remplace la liste. */
+export function Split({ list, detail, onBack }) {
   return (
-    <p role="status" className="flex items-center gap-3 font-semibold">
-      <span className="working flex items-end gap-1" aria-hidden="true">
-        {[0, 1, 2].map((i) => <span key={i} className="block h-2 w-1.5 bg-act" />)}
-      </span>
-      {children}
-    </p>
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+      <div className={detail ? "hidden lg:block" : ""}>{list}</div>
+      <div className={detail ? "" : "hidden lg:block"}>
+        {detail ? <><button className="quiet-button -ml-3 mb-2 lg:hidden" onClick={onBack}><Icon name="back" />Retour à la liste</button>{detail}</>
+          : <Empty title="Rien de sélectionné">Choisissez un élément de la liste pour en voir le détail.</Empty>}
+      </div>
+    </div>
+  );
+}
+
+export const Row = ({ active, onClick, level, title, children }) => (
+  <button onClick={onClick} aria-current={active ? "true" : undefined}
+    className={`flex w-full items-start gap-3 rounded-lg px-3 py-3 text-left transition-colors ${active ? "bg-tint" : "hover:bg-sunk"}`}>
+    <span className="mt-1.5"><Dot level={level} /></span>
+    <span className="min-w-0 flex-1"><span className="line-clamp-2 font-semibold [overflow-wrap:anywhere]">{title}</span><span className="mt-0.5 block text-sm text-soft">{children}</span></span>
+  </button>
+);
+
+/** Choix unique affiché en entier, plus rapide qu’une liste déroulante. */
+export const Choices = ({ label, value, options, onChange }) => (
+  <div role="group" aria-label={label} className="inline-flex max-w-full flex-wrap gap-1 rounded-lg bg-sunk p-1">
+    {options.map(([key, text]) => (
+      <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)}
+        className={`min-h-9 rounded-md px-3 text-sm font-semibold ${value === key ? "bg-picked text-ink shadow-sm" : "text-soft hover:text-ink"}`}>{text}</button>
+    ))}
+  </div>
+);
+
+export function Confirm({ title, children, action, onConfirm, onClose }) {
+  const box = useRef(null);
+  useEffect(() => { box.current.showModal(); }, []);
+  return (
+    <dialog ref={box} onClose={onClose} aria-labelledby="confirm-title" className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-box bg-panel p-6 text-ink">
+      <h2 id="confirm-title" className="text-xl">{title}</h2>
+      <p className="mt-2 text-soft">{children}</p>
+      <div className="mt-6 flex flex-wrap justify-end gap-3">
+        <button className="plain-button" onClick={() => box.current.close()}>Annuler</button>
+        <button className="inline-flex min-h-11 items-center rounded-lg bg-critical px-4 font-semibold text-white hover:brightness-90" onClick={() => { box.current.close(); onConfirm(); }}>{action}</button>
+      </div>
+    </dialog>
   );
 }
 
@@ -65,13 +113,3 @@ export function useAction() {
   };
   return [run, state];
 }
-
-export const Page = ({ title, children, action }) => (
-  <section className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-8">
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-2xl">{title}</h1>
-      {action}
-    </div>
-    {children}
-  </section>
-);

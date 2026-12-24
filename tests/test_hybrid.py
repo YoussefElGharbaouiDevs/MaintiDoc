@@ -145,6 +145,17 @@ class HybridIndexTests(unittest.TestCase):
         self.assertEqual(found("phishing attachment mail", incident=True), ["cisa/steps"])
         self.assertEqual(found("phishing T1566", incident=True), ["attack/T1566", "cisa/steps"])
 
+    def test_a_message_only_received_is_searched_as_a_report(self):
+        self.write_source("cisa", [chunk("cisa", "steps", "Isolate the workstation.")])
+        self.index.sync()
+        with patch.object(self.index, "candidates", return_value=[]) as candidates:
+            self.index.search("Est-ce normal ?", ["all"], incident=True, focus="received")
+            self.index.search("Est-ce normal ?", ["all"], focus="received")
+            self.index.search("Mot de passe volé", ["all"], incident=True, focus="account")
+        self.assertTrue(candidates.call_args_list[0].args[0].startswith("Report a suspicious message"))
+        self.assertEqual(candidates.call_args_list[1].args[0], "Est-ce normal ?")
+        self.assertIn("reset the password", candidates.call_args_list[2].args[0])
+
     def test_reranker_can_put_attack_before_the_guides(self):
         guides = [chunk(f"g{n}", "c", "Report phishing.", section="Report") for n in range(8)]
         for guide in guides:

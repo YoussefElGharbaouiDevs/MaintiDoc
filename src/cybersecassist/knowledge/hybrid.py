@@ -32,6 +32,14 @@ BATCH = 16
 # Un récit (« j’ai cliqué sur… ») est mal classé par le reranker, entraîné sur des questions générales : ce préfixe
 # le rapproche du vocabulaire des procédures, en anglais comme les guides (mesures : conception §6).
 INCIDENT_PREFIX = "Incident response steps: isolate the affected system, contain, reset credentials, report. "
+# Situations où ces étapes générales éloignent du bon passage (constaté sur des captures le 2026-12-24).
+FOCUS_PREFIXES = {
+    # Message suspect seulement reçu : signaler, et non nettoyer un poste sain.
+    "received": "Report a suspicious message without clicking: how users recognize and report phishing emails to the security team. ",
+    "ransomware": "Ransomware response checklist: determine which systems were impacted by ransomware and immediately isolate them. ",
+    # Mot de passe donné ou volé : réinitialiser le compte, et non isoler le réseau.
+    "account": "Compromised user account after phishing: reset the password of the affected account, re-provision the account, audit its access and report it. ",
+}
 
 
 def embed_text(chunk):
@@ -220,10 +228,11 @@ class CorpusIndex:
         return merged
 
     def search(self, question, groups, sources=None, limit=7, attempt=1, visual_query="", photo=None,
-               image_limit=2, per_section=2, per_source=4, incident=False, exclude=()):
+               image_limit=2, per_section=2, per_source=4, incident=False, focus="", exclude=()):
         """incident : événement en cours, donc procédures des guides seulement (plus les fiches ATT&CK citées).
+        focus : avec incident, situation de FOCUS_PREFIXES, qui remplace le préfixe général.
         exclude : passages déjà cités puis écartés par la vérification, à remplacer au second essai."""
-        query = INCIDENT_PREFIX + question if incident else question
+        query = FOCUS_PREFIXES.get(focus, INCIDENT_PREFIX) + question if incident else question
         with self.lock:
             records = self.candidates(query, groups, sources, limit=30 * attempt, guides_only=incident)
             records = [r for r in records if r["id"] not in exclude]
