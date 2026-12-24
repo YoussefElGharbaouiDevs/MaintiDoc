@@ -18,7 +18,7 @@ ui:
 prompts:
   visual_analysis: visual_analysis_v1
   intent: intent_v1
-  triage: triage_v1
+  triage: triage_v2
   answer: answer_cybersec_v4
   evidence_check: evidence_check_v2
   boundary: boundary_v1

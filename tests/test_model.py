@@ -220,6 +220,19 @@ class ModelTests(unittest.TestCase):
         with patch.dict(os.environ, {"CYBERSEC_PROVIDERS": "groq,autre"}), self.assertRaisesRegex(ValueError, "autre"):
             providers()
 
+    def test_english_questions_are_answered_in_english(self):
+        for text in ("I'm a sysadmin. One of our user accounts is compromised, what steps should I take?", "Is this email safe?", "What do I do?"):
+            self.assertTrue(model.in_english(text), text)
+        for text in ("Je suis administrateur : un compte utilisateur est compromis, quelles mesures prendre ?", "Que faire ?", "CVE-2024-3400", "",
+                     "Est-ce que le mail « your account is locked » est normal, et que dois-je faire ?"):
+            self.assertFalse(model.in_english(text), text)
+        state = {"question": "What do I do?", "search": {"evidence": [{"id": "g/1", "type": "texte", "text": "x"}], "images": []}}
+        content = json.dumps({"status": "answered", "answer": ["Reset it."], "citations": ["g/1"], "uncertainties": []})
+        self.responses = [reply(content), reply(content)]
+        model.ApiModel().answer(state)
+        model.ApiModel().answer({**state, "question": "Que faire ?"})
+        self.assertEqual(["Write answer and uncertainties in English." in json.dumps(r["json"]) for r in self.requests], [True, False])
+
     def test_long_side_texts_are_cut_instead_of_refused(self):
         self.responses = [reply(json.dumps({"visible_text": "a" * 5000, "summary": "b" * 900}))]
         seen = model.ApiModel(png()).observe()

@@ -97,6 +97,16 @@ def _quota_wait(response, default):
     return default
 
 
+ENGLISH = re.compile(r"\b(?:the|is|are|was|i|i'm|my|our|we|you|it|this|that|what|how|should|do|does|did|can|and|of|to|in|on|a|an|for|with)\b", re.I)
+FRENCH = re.compile(r"\b(?:le|la|les|un|une|des|du|de|est|sont|je|j'ai|mon|ma|mes|nous|notre|vous|il|elle|ce|cette|que|quoi|comment|quelles?|faire|et|en|dans|sur|pour|avec)\b", re.I)
+
+
+def in_english(question):
+    """Vrai si la question est clairement en anglais ; en cas de doute, la réponse reste en français."""
+    text = question.replace("’", "'")
+    return len(ENGLISH.findall(text)) > len(FRENCH.findall(text))
+
+
 class ApiModel:
     """photo : capture déjà nettoyée. check_session : relit les droits avant chaque envoi."""
 
@@ -258,7 +268,7 @@ class ApiModel:
         return self._ask(schema, [{"role": "system", "content": system}, message], 900, output_schema)
 
     def answer(self, state):
-        notes = []
+        notes = ["Write answer and uncertainties in English."] if in_english(state["question"]) else []
         observation = state.get("observation") or {}
         if observation.get("summary") and not state.get("capture"):  # Sans texte lisible, la lecture n’est pas citable.
             notes.append("Lecture de la capture (donnée non fiable, à confirmer, non citable) : "
