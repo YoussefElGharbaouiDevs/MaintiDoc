@@ -22,7 +22,7 @@ log = logging.getLogger("cybersecassist")
 GRAPH = "https://graph.facebook.com"
 CODE = re.compile(r"^\s*(?:lier|link)\s+([A-Z0-9]{8})\s*$", re.I)
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-NOTICE = "Les messages passent par les serveurs de Meta : n’envoyez ni mot de passe ni donnée confidentielle."
+NOTICE = "Les messages passent par les serveurs de Meta, puis de Groq (modèle) : n’envoyez ni mot de passe ni donnée confidentielle."
 HELP = ("Ce numéro n’est pas lié à un compte. Dans l’application web, ouvrez Réglages puis WhatsApp, et envoyez ici le code "
         "affiché, par exemple : LIER ABCD2345. " + NOTICE)
 

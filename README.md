@@ -2,19 +2,21 @@
 
 Assistant de réponse aux incidents de cybersécurité pour les employés et les analystes. Il accepte une question, un e-mail suspect (texte ou `.eml`), une capture d’écran, une adresse ou un numéro CVE, par l’application web ou WhatsApp. Il répond avec des étapes sourcées (NIST, CISA, MITRE ATT&CK, OWASP), propose une catégorie et une gravité, et prépare un ticket qu’un analyste doit approuver.
 
-L’assistant conseille ; il n’agit jamais sur un système, n’ouvre aucun lien et n’exécute aucune pièce jointe. Tout le traitement est local, sauf les échanges WhatsApp, qui passent par Meta.
+L’assistant conseille ; il n’agit jamais sur un système, n’ouvre aucun lien et n’exécute aucune pièce jointe. La recherche, l’analyse des e-mails et les données restent sur la machine ; la rédaction passe par l’API de Groq (voir « Données et sécurité »). WhatsApp passe par Meta et Telegram par ses propres serveurs.
 
 [Conception](docs/design.md) · [Limites et risques](docs/limits.md) · [Sujet du cours](docs/course/brief_v2.pdf)
 
 ## Installer et lancer (Windows)
 
-Prérequis : [Ollama](https://ollama.com), environ 15 Go libres et 16 Go de mémoire. Dans PowerShell, depuis ce dossier :
+Prérequis : une [clé d’API Groq](https://console.groq.com/keys) et environ 12 Go libres. Dans PowerShell, depuis ce dossier :
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File setup.ps1
 ```
 
-Le script installe Python et les dépendances, télécharge le modèle, les guides et les données de menace, crée l’entreprise fictive, construit l’index puis ouvre `http://localhost:8000`. La première indexation prend une à deux heures sur CPU ; interrompue, elle reprend au même endroit. Si `data.zip` (reranker affiné) est dans Téléchargements, il est installé.
+Le script installe Python et les dépendances, crée le fichier `.env`, télécharge les guides et les données de menace, crée l’entreprise fictive, construit l’index puis ouvre `http://localhost:8000`. La première indexation prend une à deux heures sur CPU ; interrompue, elle reprend au même endroit. Si `data.zip` (reranker affiné) est dans Téléchargements, il est installé.
+
+Écrire ensuite la clé dans `.env`, sur la ligne `GROQ_API_KEY=`, puis relancer l’application. Ce fichier est ignoré par Git : ne jamais partager la clé.
 
 Les fois suivantes : `powershell -ExecutionPolicy Bypass -File start.ps1`.
 
@@ -37,7 +39,7 @@ Le premier compte créé depuis la machine devient administrateur et analyste du
 | --- | --- |
 | Lectures MCP | 3, plus la création du ticket après approbation |
 | Appels au modèle | 6 |
-| Durée | 360 s au plus ; objectif du sujet : 60 s |
+| Durée | 180 s au plus, attente de quota comprise ; objectif du sujet : 60 s, à mesurer |
 | Demandes par compte | 20 par heure |
 
 ### Tickets
@@ -89,45 +91,26 @@ N’exposer que ce chemin si l’interface doit rester interne. Vérifier la ver
 .\.venv\Scripts\python.exe -m cybersecassist.evaluation.run
 ```
 
-Le jeu compte 150 scénarios fictifs (`evaluation/scenarios.jsonl`), écrits par un modèle d’IA et à relire avant de citer un résultat. La première commande vérifie les droits, les outils, les e-mails et qu’aucun contenu ne déclenche un outil. La dernière prend plusieurs heures sur CPU et produit un rapport ainsi qu’une grille `.csv` à noter par une personne. `--text-only` retire les captures pour mesurer leur apport.
+Le jeu compte 150 scénarios fictifs (`evaluation/scenarios.jsonl`), écrits par un modèle d’IA et à relire avant de citer un résultat. La première commande vérifie les droits, les outils, les e-mails et qu’aucun contenu ne déclenche un outil. La dernière appelle l’API jusqu’à 6 fois par scénario, ce qui peut dépasser un quota gratuit ; elle produit un rapport ainsi qu’une grille `.csv` à noter par une personne. `--text-only` retire les captures pour mesurer leur apport.
 
 ### Reranker
 
-```powershell
-.\.venv\Scripts\python.exe -m cybersecassist.finetune.dataset rebuild     # rr2 : questions de rr1, négatifs équilibrés
-.\.venv\Scripts\python.exe -m cybersecassist.finetune.train
-.\.venv\Scripts\python.exe -m cybersecassist.finetune.evaluate --split validation --model data\models\reranker-rr2-<date>
-```
-
-Choisir un modèle sur la validation seulement. Ensuite, préparer et relire un test neuf, puis le mesurer une seule fois :
-
-```powershell
-.\.venv\Scripts\python.exe -m cybersecassist.finetune.dataset heldout
-$env:CYBERSEC_REVIEW_DIR = "data\finetune\heldout1"
-.\.venv\Scripts\python.exe -m streamlit run src/cybersecassist/finetune/review.py
-.\.venv\Scripts\python.exe -m cybersecassist.finetune.evaluate --split test --data data\finetune\heldout1 --model data\models\reranker-rr2-<date>
-```
-
-`CYBERSEC_RERANKER` choisit le modèle utilisé par l’application. L’entraînement fonctionne aussi sur Kaggle avec `notebooks/reranker_kaggle.ipynb`, à partir d’une archive du code et de `data/finetune/rr2` :
-
-```bash
-mkdir -p data/kaggle
-git archive --format=zip -o data/kaggle/cybersecassist-rr2.zip --prefix=rr2/ --add-file=data/finetune/rr2/triplets.jsonl --add-file=data/finetune/rr2/reviews.jsonl --add-file=data/finetune/rr2/dataset.json --prefix=code/ HEAD src config
-```
+L’affinage est terminé : `rr1` gagne 0,031 nDCG@5 sur le modèle d’origine, un écart qui n’est pas statistiquement établi. L’étape de reclassement reste indispensable (0,283 sans elle, 0,667 avec le modèle d’origine, 0,699 avec `rr1`), mais aucun nouvel entraînement n’est prévu. L’application utilise `rr1` s’il est présent, sinon le modèle d’origine ; `CYBERSEC_RERANKER` permet d’en choisir un autre. Le code de `finetune/` et `notebooks/reranker_kaggle.ipynb` sont conservés pour reproduire l’expérience.
 
 ## Docker Compose
 
-Créer `.env` à partir de `.env.example` avec au moins `CYBERSEC_DATA_KEY` et `QDRANT_API_KEY`, puis :
+Créer `.env` à partir de `.env.example` avec au moins `GROQ_API_KEY`, `CYBERSEC_DATA_KEY` et `QDRANT_API_KEY`, puis :
 
 ```bash
 docker compose up -d --build
-docker compose exec ollama ollama pull qwen3.5:4b
 docker compose exec app python -m cybersecassist.knowledge.corpus fetch
 docker compose exec app python -m cybersecassist.knowledge.ingest
 docker compose exec app python -m cybersecassist.knowledge.hybrid sync
 docker compose exec app python -m cybersecassist.services.incidents.seed
 docker compose exec app python -m cybersecassist.security.accounts chef --role analyst --groupe soc --admin
 ```
+
+Attention : les commandes lancées hors de Docker lisent aussi `.env`. Y ajouter `CYBERSEC_DATA_KEY` rend illisibles les données déjà protégées par le compte Windows.
 
 Une clé de données se crée avec `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. La perdre rend les données illisibles. L’application répond sur `http://localhost:8000`, MLflow sur `http://localhost:5000`. Pour revenir en arrière, relancer l’image précédente ; index, prompts et reranker sont versionnés et choisis par configuration.
 
@@ -148,12 +131,14 @@ Une clé de données se crée avec `python -c "from cryptography.fernet import F
 cd ui; npm ci; npm run build
 ```
 
-Les tests n’ont besoin ni d’Ollama ni du réseau. `requirements.lock` fige les versions ; le recréer avec `uv pip compile pyproject.toml --universal --python-version 3.11 -o requirements.lock`.
+Les tests n’ont besoin ni de clé d’API ni du réseau. `requirements.lock` fige les versions ; le recréer avec `uv pip compile pyproject.toml --universal --python-version 3.11 -o requirements.lock`.
 
 La démonstration SAN se lance avec `$env:CYBERSEC_DOMAIN='config/domains/san_demo.yaml'` puis `.\.venv\Scripts\python.exe -m streamlit run src/cybersecassist/web/app.py`.
 
 ## Données et sécurité
 
+- **Envoyé à Groq** pour chaque demande : la question, la capture, l’extrait de l’e-mail, les résultats d’outils utiles et les passages des guides. Mots de passe, cartes, IBAN, numéros de téléphone, adresses (sauf le domaine) et paramètres de liens reconnus sont masqués avant l’envoi. **Ne sont pas masqués :** les noms, les mots de passe écrits sans indication et tout ce que montre une capture. N’utiliser que des données fictives.
+- D’après sa documentation (lue le 2026-12-24), Groq ne conserve pas les demandes par défaut, sauf jusqu’à 30 jours pour la fiabilité et les abus ; l’option « Zero Data Retention » de la console supprime cette exception. Elle ne dit rien de l’entraînement de modèles **[à vérifier]**.
 - Demandes, brouillons, tickets et passages indexés sont chiffrés (Fernet). La clé est protégée par le compte Windows, ou fournie par `CYBERSEC_DATA_KEY`.
 - Les demandes et le journal d’accès sont supprimés après 30 jours. Le journal ne contient aucun contenu.
 - Mots de passe, cartes, IBAN et numéros de téléphone reconnus sont masqués dans les tickets.

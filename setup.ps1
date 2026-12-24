@@ -29,9 +29,12 @@ if (Test-Path "data\models\reranker-rr1-20261219T165929Z\config.json") { Write-H
 elseif (Test-Path $zip) { Expand-Archive $zip -DestinationPath . -Force }
 else { Write-Host "Warning: data.zip not found in Downloads. The original reranker will be used." -ForegroundColor Yellow }
 
-Step "3/7 Language model"
-if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) { throw "Install Ollama first: winget install Ollama.Ollama, then open a new PowerShell." }
-Run { ollama pull qwen3.5:4b } "Could not download the model. Is Ollama running?"
+Step "3/7 Key for the language model API"
+if (-not (Test-Path ".env")) { Copy-Item ".env.example" ".env" }
+if (-not $env:GROQ_API_KEY -and -not (Select-String -Path ".env" -Pattern "^GROQ_API_KEY=\S" -Quiet)) {
+    Write-Host "Create a key at https://console.groq.com/keys, then add it to the .env file: GROQ_API_KEY=..." -ForegroundColor Yellow
+    Write-Host "Search works without it; answers do not. Never commit or share this key." -ForegroundColor Yellow
+}
 
 Step "4/7 Reference documents"
 Run { & $py -m cybersecassist.knowledge.corpus fetch } "Some documents could not be downloaded; run setup.ps1 again later." -Optional

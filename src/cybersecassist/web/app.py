@@ -13,12 +13,12 @@ from langsmith import tracing_context
 from PIL import Image, ImageOps
 
 from cybersecassist.agent.graph import build_graph
-from cybersecassist.agent.model import LocalModel
+from cybersecassist.agent.model import ApiModel
 from cybersecassist.domain import load_domain
 from cybersecassist.security.accounts import ANALYST, authorize, logout
 from cybersecassist.services.maintenance.client import call_tool
 from cybersecassist.services.maintenance.store import approve
-from cybersecassist.settings import BASE_RERANKER, data_dir, model_name as configured_model, ollama_host, reranker_label
+from cybersecassist.settings import BASE_RERANKER, api_key, data_dir, model_name as configured_model, reranker_label
 from cybersecassist.web.accounts_ui import account_management, login_screen
 from cybersecassist.web.corpus_source import CorpusSource, label as passage_label
 from cybersecassist.web.manual_source import ManualSource
@@ -73,25 +73,14 @@ with st.sidebar:
     account_management(DATABASE, actor)
     st.header('Configuration')
     model_name = configured_model()
-    st.text(f"Modèle local : {model_name}")
+    st.text(f"Modèle (API Groq) : {model_name}")
     st.text(f"Reranker : {reranker_label()}")
     if not DOMAIN.corpus and reranker_label() == BASE_RERANKER:
         st.warning("Reranker affiné absent de data/models : le modèle d’origine est utilisé.")
-    # Corpus : un contexte plus court tronquerait les passages sans avertir.
-    ctx = st.select_slider('Contexte (tokens)', options=[2048, 4096, 8192], value=8192) if DOMAIN.corpus else 8192
     max_images = st.slider('Images transmises au VLM', 0, 2, 1)
-    st.caption('Embeddings calculés sur CPU pour limiter la pression mémoire sur le GPU.')
-    if st.button('Tester Ollama'):
-        try:
-            from ollama import Client
-            models = Client(host=ollama_host()).list()
-            names = [m.model for m in models.models]
-            if model_name in names:
-                st.success('Modèle disponible localement')
-            else:
-                st.warning(f'Modèle non installé : {model_name}. Installer avec : ollama pull {model_name}')
-        except Exception as ex:
-            st.error(f'Ollama inaccessible : {ex}')
+    st.caption('La question, la photo et les extraits sont envoyés à Groq. La recherche reste sur ce poste.')
+    if not api_key():
+        st.warning("Clé GROQ_API_KEY absente : la recherche fonctionne, pas la réponse.")
 
 source = (ManualSource if DOMAIN.corpus else CorpusSource)(DOMAIN, actor, identity)
 
@@ -142,7 +131,7 @@ if SERVICE:
              if st.checkbox(f"{label} dans cette réponse", disabled=not can_read_maintenance)]
     want_ticket = st.checkbox(f"Préparer un ticket pour {SERVICE.target} après vérification", disabled=not can_ticket)
 signature = (source.signature, question.strip(), visual_query, hashlib.sha256(photo or b"").hexdigest(),
-             max_images, model_name, ctx, tuple(reads), want_ticket)
+             max_images, model_name, tuple(reads), want_ticket)
 if signature != st.session_state.get("signature"):
     for key in ("preview", "preview_incident", "run", "result", "approval_token"):
         st.session_state.pop(key, None)
@@ -160,11 +149,11 @@ if st.button("Rechercher sans générer", disabled=not question.strip()):
             incident = False
             if DOMAIN.prompts.intent:
                 try:  # Même détection que la réponse, pour montrer les mêmes passages.
-                    incident = LocalModel(model_name, ctx, None, source.check).intent(question).incident
+                    incident = ApiModel(None, source.check).intent(question).incident
                 except PermissionError:
                     raise
                 except Exception:
-                    st.caption("Modèle local indisponible : recherche générale, sans détection d’incident.")
+                    st.caption("Modèle indisponible : recherche générale, sans détection d’incident.")
                     incident = None
             st.session_state.preview = search(question, 1, **({"incident": True} if incident else {}))
             st.session_state.preview_incident = incident
@@ -184,7 +173,7 @@ if st.button("Générer la réponse sourcée", type="primary", disabled=not ques
             same = query == question and bool(options.get("incident")) == bool(known)
             return preview if preview is not None and attempt == 1 and same else search(query, attempt, **options)
 
-        graph = build_graph(graph_search, LocalModel(model_name, ctx, photo, source.check), tool,
+        graph = build_graph(graph_search, ApiModel(photo, source.check), tool,
                             allow_reads=can_read_maintenance, allow_ticket=can_ticket)
         config = {"configurable": {"thread_id": uuid.uuid4().hex}}
         with st.spinner("Recherche, consultation et vérification…"):

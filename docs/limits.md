@@ -8,7 +8,7 @@
 
 | Limite | Conséquence |
 | --- | --- |
-| Petit modèle local (4 milliards de paramètres) | Réponse incomplète, catégorie ou impact mal estimé |
+| Modèle distant, en version d’évaluation chez Groq | Il peut être retiré ou limité ; sans réseau ou au-delà du quota, plus de réponse. Catégorie ou impact parfois mal estimé |
 | Vérification faite par le même modèle | Une affirmation mal soutenue peut passer ; ouvrir la source avant une action importante |
 | Guides surtout en anglais, écrits pour des équipes informatiques | Conseils parfois trop techniques pour un employé |
 | Analyse statique | Un site piégé récent ou une pièce jointe au nom banal ne présente aucun indice |
@@ -26,9 +26,10 @@
 | Ticket créé sans accord | Jeton lié à la session et au contenu exact, contrôlé par le serveur MCP | Analyste qui approuve sans lire |
 | Fuite entre groupes | Droits relus à chaque appel, filtre avant la recherche | Mauvais groupe attribué |
 | Donnée personnelle dans une demande | Chiffrement, suppression à 30 jours, masquage dans les tickets | Noms et formats non reconnus |
+| Demande envoyée à Groq | Masquage des secrets et numéros reconnus, avertissement avant l’envoi, données fictives seulement | Noms, captures et formats non reconnus partent en clair |
 | Passage par Meta avec WhatsApp | Avertissement, liaison par code, pas d’approbation par ce canal | Conservation par Meta |
 | Perte de la clé | Sauvegarde décrite dans le README | Données irrécupérables |
 
 ## État des mesures
 
-Le reranker rr1 gagne 0,031 nDCG@5, avec un intervalle à 95 % qui contient zéro. Ses questions ont été écrites et relues par un modèle d’IA, et les 150 scénarios n’ont pas encore été relus par une personne. Aucun de ces résultats ne doit être présenté comme une validation humaine.
+Le passage à l’API n’a pas encore été mesuré, ni en durée ni en qualité. Le reranker rr1 gagne 0,031 nDCG@5, avec un intervalle à 95 % qui contient zéro. Ses questions ont été écrites et relues par un modèle d’IA, et les 150 scénarios n’ont pas encore été relus par une personne. Aucun de ces résultats ne doit être présenté comme une validation humaine.

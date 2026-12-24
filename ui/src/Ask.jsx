@@ -206,7 +206,7 @@ export default function Ask() {
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8">
       <Composer start={start} onSent={(id) => { setCurrent(id); load(); }} />
-      <p className="mt-2 text-sm">N’écrivez ni mot de passe ni donnée confidentielle. Les liens et pièces jointes ne sont jamais ouverts. Vos demandes sont supprimées après 30 jours.</p>
+      <p className="mt-2 text-sm">Votre demande est traitée par Groq, un service externe : mots de passe, numéros et adresses reconnus sont masqués avant l’envoi, mais pas les noms, et une capture part telle quelle. N’y mettez aucune donnée confidentielle. Les liens et pièces jointes ne sont jamais ouverts. Vos demandes sont supprimées après 30 jours.</p>
       {problem && <div className="mt-4"><Notice error>{problem}</Notice></div>}
       {!message && (
         <div className="mt-8 grid gap-10 lg:grid-cols-2">

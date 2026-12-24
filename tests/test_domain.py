@@ -191,7 +191,7 @@ class CybersecDomainTests(unittest.TestCase):
         def click(app, label):
             next(b for b in app.button if b.label == label).click().run()
             self.assertFalse(app.exception)
-        with patch("cybersecassist.agent.model.LocalModel", Model):
+        with patch("cybersecassist.agent.model.ApiModel", Model):
             app = AppTest.from_file(APP_FILE, default_timeout=60).run()
             app.text_input[0].set_value("employe")
             app.text_input[1].set_value("mot-de-test-fictif")

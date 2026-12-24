@@ -120,7 +120,7 @@ class DatasetTests(unittest.TestCase):
 
     def test_generate_is_resumable_and_build_exports_portable_triplets(self):
         client = FakeClient()
-        ds.generate(self.folder, model="qwen3.5:4b", limit=6, client=client, progress=lambda m: None)
+        ds.generate(self.folder, limit=6, client=client, progress=lambda m: None)
         self.assertIs(client.calls[0]["think"], False)
         ds.generate(self.folder, model="qwen3.5:4b", limit=6, client=client, progress=lambda m: None)
         self.assertEqual(len(ds.read_jsonl(self.folder / "questions.jsonl")), 12)

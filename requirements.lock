@@ -91,7 +91,6 @@ httpx==0.29.0
     #   langchain-core
     #   langgraph-sdk
     #   mcp
-    #   ollama
     #   qdrant-client
 httpx-sse==0.4.3
     # via mcp
@@ -248,8 +247,6 @@ nvidia-nvshmem-cu13==3.8.0 ; sys_platform == 'linux'
     # via torch
 nvidia-nvtx==13.2.86 ; (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')
     # via cuda-toolkit
-ollama==0.6.5
-    # via cybersecassist (pyproject.toml)
 opentelemetry-api==1.46.2
     # via fastapi
 ormsgpack==1.13.1
@@ -287,7 +284,6 @@ pydantic==2.14.4
     #   langgraph
     #   langsmith
     #   mcp
-    #   ollama
     #   pydantic-settings
     #   qdrant-client
     #   typer
@@ -306,7 +302,9 @@ pymupdf==1.28.2
 python-dateutil==4.0.0
     # via pandas
 python-dotenv==1.2.4
-    # via pydantic-settings
+    # via
+    #   cybersecassist (pyproject.toml)
+    #   pydantic-settings
 python-multipart==0.0.37
     # via
     #   cybersecassist (pyproject.toml)

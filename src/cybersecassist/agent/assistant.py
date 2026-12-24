@@ -5,16 +5,15 @@ import time
 from langsmith import tracing_context
 
 from cybersecassist.agent.graph import UNKNOWN, build_graph
-from cybersecassist.agent.model import model_class, sources
+from cybersecassist.agent.model import ApiModel, sources
 from cybersecassist.analysis import submission
 from cybersecassist.analysis.severity import CATEGORIES, propose
 from cybersecassist.security.accounts import ANALYST, authorize
 from cybersecassist.services.mcp import INCIDENTS, call_tools
-from cybersecassist.settings import active_model_label
 
 STAGES = {"observe": "Tri de la demande", "intent": "Consultation des outils", "read": "Recherche dans les guides",
           "retrieve": "Rédaction de la réponse", "generate": "Vérification des sources"}
-PASSAGES, CONTEXT = 5, 8192
+PASSAGES = 5
 
 
 def _source(record, number=None):
@@ -32,7 +31,7 @@ def _tidy(answer, citations):
 
 
 class Assistant:
-    """search(question, groups, **options) : recherche du corpus. model : fabrique compatible avec LocalModel."""
+    """search(question, groups, **options) : recherche du corpus. model : fabrique compatible avec ApiModel."""
 
     def __init__(self, path, search, model=None, tools=call_tools):
         self.path, self.search, self.model, self.tools = path, search, model, tools
@@ -40,12 +39,14 @@ class Assistant:
     def answer(self, actor, question, email=None, photo=None, on_stage=lambda stage: None):
         started = time.monotonic()
         user = authorize(self.path, actor, "generation")
-        on_stage("Lecture de la capture" if photo else "Analyse de la demande")
-        analysis = submission.analyze(question, email)
-        planned = submission.plan_reads(analysis, user.role == ANALYST)
 
         def check():
             return authorize(self.path, actor, "document.search")
+
+        model = (self.model or ApiModel)(photo, check)  # Une clé absente arrête la demande avant la recherche.
+        on_stage("Lecture de la capture" if photo else "Analyse de la demande")
+        analysis = submission.analyze(question, email)
+        planned = submission.plan_reads(analysis, user.role == ANALYST)
 
         def search(query, attempt, **options):
             return self.search(query, [check().group], limit=PASSAGES, attempt=attempt, image_limit=1, photo=photo, **options)
@@ -57,8 +58,6 @@ class Assistant:
             facts.update({name: result for (name, _), result in zip(calls, results)})
             return results
 
-        factory = self.model or model_class()
-        model = factory(active_model_label(), CONTEXT, photo, check)
         graph = build_graph(search, model, None, reader=reader, planned=planned, triage=True, context=submission.summary(analysis))
         state = {"question": analysis["asked"], "has_photo": bool(photo)}
         evidence = submission.record(analysis)

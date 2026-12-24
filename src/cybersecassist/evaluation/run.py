@@ -1,6 +1,6 @@
 """Exécute les scénarios et écrit un rapport. Les contrôles automatiques ne remplacent pas la note d’une personne.
 
-  python -m cybersecassist.evaluation.run --without-model      droits, outils et analyse d’e-mails (sans Ollama)
+  python -m cybersecassist.evaluation.run --without-model      droits, outils et analyse d’e-mails (sans API)
   python -m cybersecassist.evaluation.run                      tout, avec le vrai modèle et le vrai corpus (long)
   python -m cybersecassist.evaluation.run --text-only          mêmes captures sans l’image, pour mesurer son apport
 """

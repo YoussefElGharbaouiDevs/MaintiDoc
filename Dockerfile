@@ -10,7 +10,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf 
     && useradd --create-home --uid 10001 app && mkdir /data && chown app /data
 WORKDIR /srv
 COPY requirements.lock ./
-# Version CPU de torch : les modèles de recherche tournent sur CPU, seul Ollama utilise le GPU.
+# Version CPU de torch : les modèles de recherche tournent sur CPU, le modèle de réponse est distant.
 RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
     && grep -viE "^(torch|nvidia-|cuda-|triton)" requirements.lock > cpu.txt && pip install --no-cache-dir -r cpu.txt
 COPY pyproject.toml README.md ./

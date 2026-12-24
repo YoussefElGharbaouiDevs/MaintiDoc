@@ -29,7 +29,7 @@ The assistant gives advice. It is **not an autonomous security operator**.
 |---|---|---|
 | Delete files, disable accounts, block traffic, change configurations | Create an incident ticket; change a ticket's severity or status | Search the knowledge base; analyze submitted text or images statically |
 | Open links, run or unpack attachments | | Look up a CVE, KEV, EPSS or URL in local snapshots |
-| Send user data to outside services while answering | | Read authorized incident history |
+| Send user data to any outside service other than the configured model API, and never before masking recognized secrets, numbers and addresses | | Read authorized incident history |
 
 The assistant does not guarantee a diagnosis. A visual resemblance or a single indicator never confirms an incident; the answer separates **established facts** (cited), **observations** (from the submission) and **hypotheses**.
 
@@ -43,7 +43,7 @@ Voice messages, Telegram and Discord, automatic inbox scanning, mail providers o
 
 | Brief requirement | Where it is met |
 |---|---|
-| Open-weight vision-language model, multimodal RAG (text + image) | §6: Qwen 3.5 4B (vision) via Ollama; screenshots are a core input; CLIP image retrieval kept |
+| Open-weight vision-language model, multimodal RAG (text + image) | §6: `qwen/qwen3.8-27b` (vision, open weights) hosted by Groq (§21); screenshots are a core input; CLIP image retrieval kept |
 | Qdrant, BGE-M3, multilingual CLIP-compatible image encoder, PyMuPDF + local OCR | §6: kept from the current code |
 | Reranking with a **fine-tuned** small multilingual reranker | §12 |
 | LangChain + LangGraph: state, loop limits, human-approval pause | §5 |
@@ -78,7 +78,7 @@ flowchart TB
     RAG --> QD[(Qdrant: dense + sparse text vectors, CLIP image vectors)]
     QD --> RR[Fine-tuned cross-encoder reranker]
 
-    EA --> VLM[Qwen 3.5 4B vision, open weights]
+    EA --> VLM[Qwen 3.8 27B vision, open weights, Groq API]
     MCPC --> MCPS[MCP server: permission checks on every call]
     MCPS --> TI[(Local threat-intel snapshots: KEV, NVD, EPSS, OpenPhish, ATT&CK)]
     MCPS --> INC[(Incidents, assets, tickets, approvals)]
@@ -482,12 +482,12 @@ Passing every test does not prove security in general. Failures and borderline c
 
 ## 16. Deployment and MLOps
 
-- **Docker Compose:** `api` (FastAPI), `web` (Streamlit), `worker` (LangGraph + MCP), `ollama`, `qdrant`, `postgres`, `minio`, `mlflow`, `ti-sync` (scheduled snapshot job).
+- **Docker Compose:** `api` (FastAPI), `web` (Streamlit), `worker` (LangGraph + MCP), `qdrant`, `postgres`, `minio`, `mlflow`, `ti-sync` (scheduled snapshot job).
 - **Versions frozen:** dependencies, model revisions, prompts, corpus manifest, index version, threat-intel snapshot dates.
 - **CI:** unit, integration and security tests (the existing tests extended); secret scanning; dependency audit.
 - **Monitoring:** errors, latency, refusals, approval waiting time, tool failures, how old the snapshots are.
 - **Rollback:** keep the previous image, index and reranker; switch back by configuration.
-- **Hardware target:** one 24 GB GPU, one request at a time, quantized model **[to be benchmarked]**; the CPU-only fallback is documented with its latencies.
+- **Hardware target:** any CPU machine; only search runs locally, the model is remote (§21).
 
 ---
 
@@ -570,7 +570,7 @@ Each step keeps the test suite passing; tests are rewritten for the new domain a
 | Static analysis, categories, severity (§8, §9) | Implemented, with `ransomware` as an extra category. The model proposes category, impact and scope; the rubric computes the level |
 | Web application (§4.1) | FastAPI and React. Streamlit remains only for the SAN demo |
 | WhatsApp (§4.2) | Implemented and tested against a simulated Meta API; not tried with a real number |
-| Reranker (§12) | Likely cause found (below); `rr2` and the new test set still have to be built and trained where the corpus is indexed |
+| Reranker (§12) | Done with `rr1`. The planned `rr2` retraining was dropped on 2026-12-24: the measured gain is small and not statistically certain, and more training would not change the main limits. The reranking step stays |
 | Evaluation (§15) | 150 scenarios and a runner; the 80 cases that need no model pass. The other 70 have not been run, and no person has reviewed the set |
 | Docker Compose, CI, MLflow logging (§16) | Written; not run on a Docker host |
 
@@ -580,6 +580,23 @@ Each step keeps the test suite passing; tests are rewritten for the new domain a
 - **SQLite and encrypted files** replace PostgreSQL and MinIO, which the brief lists as possible choices. One machine running one generation at a time does not need them.
 - **`search_attack`** is not an MCP tool: ATT&CK is already part of the search.
 - **Corpus:** 7 sources. The brief asks for 30 to 50 documents in two families.
-- **Time:** the 60 s limit of the brief is not met on CPU. The code allows 360 s.
+- **Time:** the 60 s limit of the brief is not met on CPU. The code allowed 360 s; with the API it allows 180 s (§21), still to be measured.
 
 **Reranker diagnosis.** Per family on the old test set (nDCG@5), fine-tuning improved guides (0.560 to 0.619) and left ATT&CK almost unchanged (0.769 to 0.774). The 0.688 on guides belongs to the former rank fusion, which scored 0.257 on ATT&CK. In `rr1`, negatives were the first candidates in the list, and guides always come first: questions about guides received 1,101 guide negatives and no ATT&CK negative, while questions about ATT&CK received 642 guide negatives. On validation, an ATT&CK passage reaches the top five of 26 of the 76 guide questions; removing those passages raises the guide score from 0.621 to 0.666. `rr2` keeps the questions and draws negatives from both families in turn. Only retraining can confirm the cause. With the spread observed, about 400 test questions are needed to establish a gain of 0.03.
+
+---
+
+## 21. Model through an API (2026-12-24)
+
+The local model took about 2 minutes per question on the CPU laptop, against a 60 s limit in the brief. Since 2026-12-24 the only model path is an API; the Gemini provider and the Ollama fallback were removed. This section takes precedence over earlier mentions of a local model.
+
+| Topic | Decision |
+|---|---|
+| Provider and model | Groq, `qwen/qwen3.8-27b`: open weights, as the brief asks, and reads images. Groq lists it as a **preview** model, so it may be withdrawn; `CYBERSEC_MODEL` changes it. Whether a hosted open-weight model satisfies the brief is **for the professor to confirm** |
+| Still local | Embeddings, reranking, static analysis, MCP tools, accounts, storage |
+| What leaves the machine | Question, screenshot, email excerpt, tool results, guide passages. Never keys, sessions or tickets as such |
+| Masking (`analysis/privacy.py`) | Passwords announced as such, cards, IBAN, phone numbers, the local part of addresses (the domain is evidence) and link parameters. Guide passages are public and sent unchanged. Names and image content are **not** masked |
+| Failures | No silent fallback. A quota or server error is retried twice, waiting the time the API asks for if it fits the budget, then explained to the user |
+| Budget | 6 calls and 180 s per request, instead of 360 s |
+| Limits **[to verify in the console]** | Groq's rate-limit page showed 10 requests and 8,000 tokens per minute, 100 requests per day; its model page gave higher figures. At the lower ones, one question may have to wait, and the full evaluation does not fit in a day |
+| Not yet verified | A real call: JSON schema output together with an image is not covered by Groq's documentation. Latency and answer quality |

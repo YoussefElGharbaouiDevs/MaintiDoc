@@ -37,8 +37,8 @@ class Model:
     triaged = {"incident": True, "category": "account_compromise", "impact": "limited", "scope": "one_user"}
     cite, seen = ["cisa/p1"], []
 
-    def __init__(self, name, context, photo, check):
-        self.versions = {"model": name}
+    def __init__(self, photo, check):
+        self.versions = {"model": "factice"}
 
     def observe(self):
         return Observation(visible_text="paie@faux.test", summary="Email asking for credentials.")
@@ -207,7 +207,7 @@ class ApiTests(ApiCase):
             self.assertNotIn("très secrète".encode(), (self.root / name).read_bytes())
         with patch.object(Model, "answer", side_effect=httpx.ConnectError("refus")):
             failed = self.ask(client)
-        self.assertEqual((failed["status"], "Ollama" in failed["stage"]), ("failed", True))
+        self.assertEqual((failed["status"], "API du modèle" in failed["stage"]), ("failed", True))
         self.assertEqual(client.post(f"/api/messages/{failed['id']}/report").status_code, 422)
 
     def test_unfinished_requests_are_closed_at_startup_and_old_ones_deleted(self):

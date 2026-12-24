@@ -1,7 +1,7 @@
 import io
-import json
 import os
 import unittest
+from json import dumps
 from unittest.mock import patch
 
 import httpx
@@ -54,19 +54,15 @@ def png(color="white"):
     return buffer.getvalue()
 
 
-class ScriptedClient:
-    """Ollama simulé : répond selon le schéma demandé et garde chaque requête."""
-    requests, answers, verdicts = [], [], []
+class ScriptedApi:
+    """API simulée : répond selon le schéma demandé et garde chaque requête."""
 
-    def __init__(self, **options):
-        pass
+    def __init__(self):
+        self.requests, self.answers, self.verdicts = [], [], []
 
-    def show(self, name):
-        return type("Shown", (), {"capabilities": ["vision"]})()
-
-    def chat(self, **request):
-        self.requests.append(request)
-        fields = request["format"]["properties"]
+    def __call__(self, url, json=None, headers=None, timeout=None):
+        self.requests.append(json)
+        fields = fields_of(json)
         if "visible_text" in fields:
             content = {"visible_text": "De : paie@faux.test", "summary": "Email asking to confirm payroll credentials."}
         elif "incident" in fields:
@@ -77,8 +73,12 @@ class ScriptedClient:
             content = self.answers.pop(0)
         if isinstance(content, Exception):
             raise content
-        text = content if isinstance(content, str) else json.dumps(content)
-        return type("Reply", (), {"message": type("Message", (), {"content": text})()})()
+        text = content if isinstance(content, str) else dumps(content)
+        return httpx.Response(200, json={"choices": [{"message": {"content": text}}]})
+
+
+def fields_of(request):
+    return request["response_format"]["json_schema"]["schema"]["properties"]
 
 
 def answered(*citations):
@@ -86,13 +86,14 @@ def answered(*citations):
 
 
 class CybersecWorkflowTests(unittest.TestCase):
-    """Domaine cybersécurité : capture, figures et second essai, avec le vrai LocalModel."""
+    """Domaine cybersécurité : capture, figures et second essai, avec le vrai ApiModel."""
 
     def setUp(self):
         self.calls = []
-        ScriptedClient.requests, ScriptedClient.answers, ScriptedClient.verdicts = [], [], []
-        for context in (patch.dict(os.environ, {"CYBERSEC_DOMAIN": str(DEFAULT_DOMAIN_FILE)}),
-                        patch.object(model_module, "Client", ScriptedClient)):
+        self.api = ScriptedApi()
+        for context in (patch.dict(os.environ, {"CYBERSEC_DOMAIN": str(DEFAULT_DOMAIN_FILE), "GROQ_API_KEY": "cle-factice"}),
+                        patch.object(model_module.httpx, "post", self.api),
+                        patch.object(model_module.time, "sleep")):
             context.start()
             self.addCleanup(context.stop)
 
@@ -103,65 +104,65 @@ class CybersecWorkflowTests(unittest.TestCase):
                 "images": [{"id": "g/fig", "type": "image", "text": "Figure 1", "page": 4, "bytes": png("red")}]}
 
     def ask(self, question="Est-ce du phishing ?", photo=None):
-        local = model_module.LocalModel("m", 8192, photo)
+        local = model_module.ApiModel(photo)
         return build_graph(self.search, local, None).invoke(
             {"question": question, "has_photo": bool(photo)}, {"configurable": {"thread_id": "t"}})
 
     def test_screenshot_content_guides_the_search_within_the_call_budget(self):
-        ScriptedClient.answers = [answered("g/t1"), answered("g/t2")]
-        ScriptedClient.verdicts = [{"supported": False, "supporting_citations": [], "reason": "Non."},
+        self.api.answers = [answered("g/t1"), answered("g/t2")]
+        self.api.verdicts = [{"supported": False, "supporting_citations": [], "reason": "Non."},
                                    {"supported": True, "supporting_citations": ["g/t2"], "reason": "Oui."}]
         state = self.ask(photo=png())
         self.assertIn("payroll credentials", self.calls[0][0])
         self.assertIn("paie@faux.test", self.calls[0][0])
         self.assertTrue(state["supported"])
-        self.assertEqual(len(ScriptedClient.requests), 6)  # Plafond du sujet, second essai compris.
+        self.assertEqual(len(self.api.requests), 6)  # Plafond du sujet, second essai compris.
 
     def test_without_screenshot_the_question_is_searched_alone(self):
-        ScriptedClient.answers = [answered("g/t1")]
-        ScriptedClient.verdicts = [{"supported": True, "supporting_citations": ["g/t1"], "reason": "Oui."}]
+        self.api.answers = [answered("g/t1")]
+        self.api.verdicts = [{"supported": True, "supporting_citations": ["g/t1"], "reason": "Oui."}]
         self.ask()
         self.assertEqual(self.calls, [("Est-ce du phishing ?", {})])
 
     def test_a_figure_can_be_cited_and_is_shown_to_the_verifier(self):
-        ScriptedClient.answers = [answered("g/fig")]
-        ScriptedClient.verdicts = [{"supported": True, "supporting_citations": ["g/fig"], "reason": "Visible."}]
+        self.api.answers = [answered("g/fig")]
+        self.api.verdicts = [{"supported": True, "supporting_citations": ["g/fig"], "reason": "Visible."}]
         state = self.ask("Que montre la figure ?")
         self.assertEqual((state["supported"], state["answer"]["citations"]), (True, ["g/fig"]))
-        self.assertEqual(len(ScriptedClient.requests[-1]["messages"][-1]["images"]), 1)
+        self.assertEqual(sum(p["type"] == "image_url" for p in self.api.requests[-1]["messages"][-1]["content"]), 1)
 
     def test_retry_replaces_rejected_passages_and_states_the_reason(self):
-        ScriptedClient.answers = [answered("g/t1"), answered("g/t2")]
-        ScriptedClient.verdicts = [{"supported": False, "supporting_citations": [], "reason": "Hors sujet."},
+        self.api.answers = [answered("g/t1"), answered("g/t2")]
+        self.api.verdicts = [{"supported": False, "supporting_citations": [], "reason": "Hors sujet."},
                                    {"supported": True, "supporting_citations": ["g/t2"], "reason": "Oui."}]
         state = self.ask()
         self.assertEqual(self.calls[1][1], {"exclude": ["g/t1"]})
-        first, second = [r["messages"][-1]["content"] for r in ScriptedClient.requests if "status" in r["format"]["properties"]]
+        first, second = [r["messages"][-1]["content"][0]["text"] for r in self.api.requests if "status" in fields_of(r)]
         self.assertNotIn("Hors sujet.", first)
         self.assertIn("Hors sujet.", second)
         self.assertTrue(state["supported"])
 
     def test_invalid_output_gets_a_second_attempt(self):
-        ScriptedClient.answers = ['{"status": "answ', answered("g/t1")]
-        ScriptedClient.verdicts = [{"supported": True, "supporting_citations": ["g/t1"], "reason": "Oui."}]
+        self.api.answers = ['{"status": "answ', answered("g/t1")]
+        self.api.verdicts = [{"supported": True, "supporting_citations": ["g/t1"], "reason": "Oui."}]
         self.assertTrue(self.ask()["supported"])
-        ScriptedClient.answers = ['{"status": "answ', '{"status": "answ']
+        self.api.answers = ['{"status": "answ', '{"status": "answ']
         state = self.ask()
         self.assertEqual((state["attempt"], state["answer"]["status"]), (2, "needs_clarification"))
 
     def test_timeout_in_the_second_attempt_ends_with_a_clarification(self):
-        ScriptedClient.answers = [answered("g/t1"), httpx.ReadTimeout("lent")]
-        ScriptedClient.verdicts = [{"supported": False, "supporting_citations": [], "reason": "Non."}]
+        self.api.answers = [answered("g/t1"), *[httpx.ReadTimeout("lent")] * 3]
+        self.api.verdicts = [{"supported": False, "supporting_citations": [], "reason": "Non."}]
         state = self.ask()
         self.assertEqual(state["answer"]["status"], "needs_clarification")
         self.assertIn("Temps de calcul", state["answer"]["uncertainties"][0])
-        ScriptedClient.answers = [httpx.ReadTimeout("lent")]
+        self.api.answers = [httpx.ReadTimeout("lent")] * 3
         with self.assertRaises(TimeoutError):
             self.ask()
 
     def test_versions_record_the_reranker(self):
         with patch.dict(os.environ, {"CYBERSEC_RERANKER": "/models/reranker-x"}):
-            self.assertEqual(model_module.LocalModel("m", 8192).versions["reranker"], "reranker-x")
+            self.assertEqual(model_module.ApiModel().versions["reranker"], "reranker-x")
 
 
 if __name__ == "__main__":

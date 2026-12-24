@@ -153,6 +153,7 @@ def select(ingested=None, out=None, avoid=()):
 # ---------------------------------------------------------------- génération des questions
 
 QUESTION_PROMPT_ID = "rr_question_v1"
+QUESTION_MODEL = "qwen3.5:4b"  # Modèle Ollama, utilisé seulement ici.
 QUESTION_PROMPT = (
     "You write evaluation questions for a cybersecurity assistant used by employees and security analysts. "
     "Read the passage and write one question in English and one in French that a person might ask and that this "
@@ -170,12 +171,11 @@ class Questions(BaseModel):
 
 def generate(folder=None, model=None, limit=None, client=None, progress=print):
     """Ajoute à questions.jsonl les passages pas encore traités ; peut être interrompu et relancé."""
-    from ollama import Client
-
-    from cybersecassist.settings import model_name, ollama_host
     folder = Path(folder or dataset_dir())
-    model = model or model_name()
-    client = client or Client(host=ollama_host(), timeout=300)
+    if client is None:  # Étape de rr1, faite une fois avec un modèle local : pip install ollama pour la refaire.
+        from ollama import Client
+        client = Client(timeout=300)
+    model = model or QUESTION_MODEL
     extra = {"think": False} if "thinking" in (client.show(model).capabilities or []) else {}
     done = {row["passage_id"] for row in read_jsonl(folder / "questions.jsonl")}
     todo = [p for p in read_jsonl(folder / "passages.jsonl") if p["id"] not in done][:limit]
@@ -379,7 +379,7 @@ def main():
     parser = argparse.ArgumentParser(description="Préparer le jeu de données du reranker.")
     parser.add_argument("step", choices=["select", "generate", "build", "all", "rebuild", "heldout"])
     parser.add_argument("--limit", type=int, help="nombre maximal de passages à générer (essai)")
-    parser.add_argument("--model", help="modèle Ollama (par défaut CYBERSEC_MODEL)")
+    parser.add_argument("--model", help="modèle Ollama (par défaut qwen3.5:4b)")
     args = parser.parse_args()
     if args.step == "rebuild":
         print(json.dumps(rebuild(), ensure_ascii=False, indent=1))

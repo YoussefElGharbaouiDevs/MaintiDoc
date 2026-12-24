@@ -6,8 +6,8 @@ x-app: &app
   restart: unless-stopped
   environment: &environment
     CYBERSEC_DATA_KEY: ${CYBERSEC_DATA_KEY:?Définir CYBERSEC_DATA_KEY dans .env}
-    CYBERSEC_OLLAMA_HOST: http://ollama:11434
-    CYBERSEC_MODEL: ${CYBERSEC_MODEL:-qwen3.5:4b}
+    GROQ_API_KEY: ${GROQ_API_KEY:?Définir GROQ_API_KEY dans .env}
+    CYBERSEC_MODEL: ${CYBERSEC_MODEL:-}
     CYBERSEC_PUBLIC_URL: ${CYBERSEC_PUBLIC_URL:-}
     QDRANT_URL: http://qdrant:6333
     QDRANT_API_KEY: ${QDRANT_API_KEY:?Définir QDRANT_API_KEY dans .env}
@@ -24,7 +24,7 @@ services:
   app:
     <<: *app
     ports: ["127.0.0.1:8000:8000"]
-    depends_on: [qdrant, ollama]
+    depends_on: [qdrant]
   threat-sync:
     <<: *app
     command: ["sh", "-c", "while true; do python -m cybersecassist.threat.snapshots sync; sleep 86400; done"]
@@ -35,12 +35,6 @@ services:
     environment:
       QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?}
     volumes: ["qdrant:/qdrant/storage"]
-  ollama:
-    image: ollama/ollama:latest
-    restart: unless-stopped
-    volumes: ["ollama:/root/.ollama"]
-    # GPU NVIDIA : retirer les commentaires si le NVIDIA Container Toolkit est installé.
-    # deploy: { resources: { reservations: { devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }] } } }
   mlflow:
     image: ghcr.io/mlflow/mlflow:v3.4.0
     restart: unless-stopped
@@ -48,4 +42,4 @@ services:
     ports: ["127.0.0.1:5000:5000"]
     volumes: ["mlflow:/mlflow"]
 
-volumes: { data: {}, qdrant: {}, ollama: {}, mlflow: {} }
+volumes: { data: {}, qdrant: {}, mlflow: {} }

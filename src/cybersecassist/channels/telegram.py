@@ -23,7 +23,7 @@ log = logging.getLogger("cybersecassist")
 API = "https://api.telegram.org"
 MAX_TEXT = 4000
 CODE = re.compile(r"^\s*(?:/link|lier|link)\s+([A-Z0-9]{8})\s*$", re.I)
-NOTICE = "Les messages passent par les serveurs de Telegram : n’envoyez ni mot de passe ni donnée confidentielle."
+NOTICE = "Les messages passent par les serveurs de Telegram, puis de Groq (modèle) : n’envoyez ni mot de passe ni donnée confidentielle."
 HELP = ("Ce compte Telegram n’est pas lié à un compte CyberSecAssist. Dans l’application web, ouvrez Réglages › Telegram, "
         "puis envoyez ici le code affiché, par exemple : LIER ABCD2345. " + NOTICE)
 

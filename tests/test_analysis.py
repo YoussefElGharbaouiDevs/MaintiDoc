@@ -90,6 +90,10 @@ class AnalysisTests(ThreatCase):
             self.assertNotIn(secret, text)
         kept = "CVE-2024-3400 le 2026-12-22, version 10.2.6, T1566.001"
         self.assertEqual(mask(kept), kept)
+        for kept in ("Mon mot de passe est volé, que faire ?", "My password is compromised", "Connexion depuis 192.168.100.200"):
+            self.assertEqual(mask(kept), kept)
+        self.assertNotIn("0612345678", mask("Tél.0612345678"))
+        self.assertNotIn("lost123", mask("password: lost123"))
 
 
 if __name__ == "__main__":
