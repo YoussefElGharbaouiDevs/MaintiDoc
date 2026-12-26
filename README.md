@@ -98,6 +98,20 @@ Il faut une application Meta avec WhatsApp Cloud API et une adresse HTTPS publiq
 
 Le jeu compte 150 scénarios fictifs (`evaluation/scenarios.jsonl`), écrits par un modèle d’IA et à relire avant de citer un résultat. La première commande vérifie les droits, les outils, les e-mails et qu’aucun contenu ne déclenche un outil. La dernière appelle l’API jusqu’à 6 fois par scénario, ce qui peut dépasser un quota gratuit (`--resume fichier.jsonl` enregistre chaque scénario et reprend plus tard, `--ids` en refait certains) ; elle produit un rapport ainsi qu’une grille `.csv` à noter par une personne. `--text-only` retire les captures pour mesurer leur apport.
 
+### Suivi avec MLflow
+
+MLflow garde chaque évaluation et chaque entraînement avec ses paramètres (modèle, versions des prompts, commit) et ses mesures, pour les comparer. Il tourne sur ce PC, sans Docker :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File mlflow.ps1 -Install   # une seule fois, environ 165 Mo
+powershell -ExecutionPolicy Bypass -File mlflow.ps1            # http://127.0.0.1:5000
+.\.venv\Scripts\python.exe -m cybersecassist.evaluation.tracking  # importe les rapports existants
+```
+
+Avec `MLFLOW_TRACKING_URI=http://127.0.0.1:5000` dans `.env`, les évaluations suivantes s’enregistrent seules. Si le serveur est arrêté, l’évaluation continue et son rapport JSON peut être importé plus tard ; un rapport déjà présent est ignoré. Dans l’interface, ouvrir **Model training**, cocher deux exécutions, puis **Compare**.
+
+`evaluation.run --merge a.jsonl b.jsonl` réunit des essais interrompus et les rejuge avec les règles actuelles, sans appeler l’API : c’est nécessaire pour comparer deux dates. Seuls des scénarios fictifs et des mesures d’entraînement sont envoyés à MLflow, jamais les questions des utilisateurs. Les statistiques d’usage de MLflow sont désactivées.
+
 ### Reranker
 
 L’affinage est terminé : `rr1` gagne 0,031 nDCG@5 sur le modèle d’origine, un écart qui n’est pas statistiquement établi. L’étape de reclassement reste indispensable (0,283 sans elle, 0,667 avec le modèle d’origine, 0,699 avec `rr1`), mais aucun nouvel entraînement n’est prévu. L’application utilise `rr1` s’il est présent, sinon le modèle d’origine ; `CYBERSEC_RERANKER` permet d’en choisir un autre. Le code de `finetune/` et `notebooks/reranker_kaggle.ipynb` sont conservés pour reproduire l’expérience.

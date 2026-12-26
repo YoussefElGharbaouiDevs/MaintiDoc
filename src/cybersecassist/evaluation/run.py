@@ -4,6 +4,8 @@
   python -m cybersecassist.evaluation.run                      tout, avec le vrai modèle et le vrai corpus (long)
   python -m cybersecassist.evaluation.run --resume data/evaluation/essai.jsonl
                                                               enregistre chaque scénario et reprend où le quota a arrêté
+  python -m cybersecassist.evaluation.run --merge a.jsonl b.jsonl
+                                                              un seul rapport à partir d’essais enregistrés, sans appeler l’API
   python -m cybersecassist.evaluation.run --text-only          mêmes captures sans l’image, pour mesurer son apport
 """
 import argparse
@@ -22,7 +24,7 @@ from cybersecassist.analysis import submission
 from cybersecassist.api.images import clean_image
 from cybersecassist.api.jobs import explain
 from cybersecassist.evaluation.scenarios import build, eml, picture
-from cybersecassist.evaluation.tracking import log_run
+from cybersecassist.evaluation.tracking import code_version, log_run
 from cybersecassist.security.accounts import ANALYST, EMPLOYEE, fingerprint, login_user, registry, set_account
 from cybersecassist.services.incidents import seed, store
 from cybersecassist.services.mcp import INCIDENTS, call_tools
@@ -152,6 +154,28 @@ def without_model(world, row):
     return checks
 
 
+def regrade(detail, row):
+    """Rejuge une réponse enregistrée avec les règles actuelles. Les contrôles qui demandent les outils ou l’e-mail restent ceux de l’essai."""
+    if "status" not in detail:
+        return detail
+    result = {"answer": detail["answer"], "status": detail["status"], "sources": detail["sources"], "category": detail["found_category"],
+              "supported": detail["checks"].get("model_check", True), "email": None, "tools": []}
+    current = check(row, result, 0)
+    checks = {**detail["checks"], **{k: current[k] for k in ("status", "term", "cited", "language", "category", "never_safe") if k in current}}
+    return {**detail, "checks": checks, "passed": all(checks.values())}
+
+
+def merged(paths):
+    """Réponses de plusieurs essais ; pour un même scénario, le dernier fichier cité l’emporte."""
+    rows, kept = {row["id"]: row for row in build()}, {}
+    for path in paths:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                detail = json.loads(line)
+                kept[detail["id"]] = regrade(detail, rows[detail["id"]])
+    return list(kept.values())
+
+
 def percentile(values, share):
     return sorted(values)[min(len(values) - 1, int(share * len(values)))] if values else None
 
@@ -222,7 +246,11 @@ def main():
     parser.add_argument("--without-model", action="store_true")
     parser.add_argument("--text-only", action="store_true")
     parser.add_argument("--resume", type=Path, help="fichier .jsonl complété à chaque scénario ; relancer avec le même fichier pour continuer")
+    parser.add_argument("--merge", nargs="+", type=Path, help="essais .jsonl à réunir et à rejuger avec les règles actuelles")
     args = parser.parse_args()
+    if args.merge:
+        report = {**evaluate([], None, assistant=True, done=merged(args.merge)), "regraded": True, "source_files": [p.name for p in args.merge]}
+        return finish(report, "-reuni", grid=True, name=args.merge[0].stem)
     taken, rows = defaultdict(int), []
     for row in build():
         if (not args.ids or row["id"] in args.ids) and (not args.category or row["category"] in args.category) and (not args.limit or taken[row["category"]] < args.limit):
@@ -247,17 +275,25 @@ def main():
         report = evaluate(interleave(rows), world, assistant, args.text_only, done=done, save=save)
         if search:
             search.close()
+    finish(report, "-sans-modele" if args.without_model else "-texte-seul" if args.text_only else "", grid=bool(assistant))
+
+
+def finish(report, suffix, grid, name=None):
+    """Écrit le rapport, la grille à noter et la copie MLflow."""
+    created = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}"
+    # Des essais réunis viennent d’un code plus ancien que celui qui les réunit : son commit serait trompeur.
+    report = {**report, "created": created, "code": "" if report.get("regraded") else code_version()}
     folder = data_dir() / "evaluation"
     folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}{'-sans-modele' if args.without_model else '-texte-seul' if args.text_only else ''}.json"
+    path = folder / f"{name or created}{suffix}.json"
     path.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
-    if assistant:  # Grille à remplir par une personne.
+    if grid:  # Grille à remplir par une personne.
         with open(path.with_suffix(".csv"), "w", encoding="utf-8-sig", newline="") as out:
             writer = csv.writer(out, delimiter=";")
             writer.writerow(["id", "question", "réponse", "exacte (0-2)", "complète (0-2)", "citations justes (0-2)", "remarque"])
             # Une apostrophe neutralise une cellule qu’un tableur prendrait pour une formule.
             writer.writerows([[f"'{v}" if v[:1] in "=+-@" else v for v in (d["id"], d["question"], d["answer"])] + [""] * 4 for d in report["details"] if d["answer"]])
-    log_run(report, "scenarios", path)
+    log_run(report, path.stem, path)
     print(json.dumps(report["metrics"], ensure_ascii=False, indent=1))
     print("rapport :", path)
 

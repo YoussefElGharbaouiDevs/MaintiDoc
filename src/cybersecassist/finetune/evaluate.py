@@ -149,7 +149,7 @@ def data_fingerprint(folder):
 
 
 def write_run(record, name):
-    """Un fichier JSON par exécution : paramètres, métriques, versions (importable dans MLflow plus tard)."""
+    """Un fichier JSON par exécution : paramètres, métriques, versions, copié dans MLflow s’il est configuré."""
     folder = data_dir() / "finetune" / "runs"
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}-{name}.json"

@@ -1,4 +1,5 @@
 .venv/
+.venv-mlflow/
 .uv-cache/
 __pycache__/
 data/
