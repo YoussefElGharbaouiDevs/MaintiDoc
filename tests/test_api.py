@@ -298,6 +298,32 @@ class WhatsAppTests(ApiCase):
         self.assertEqual(self.deliver("a", "bonjour", secret="autre"), 403)
         self.assertEqual(self.sent, [])
 
+    def test_verification_does_not_enable_an_incomplete_channel(self):
+        url = "/channels/whatsapp/webhook?hub.mode=subscribe&hub.challenge=123&hub.verify_token=verif"
+        with patch.dict(os.environ, {"WHATSAPP_ACCESS_TOKEN": ""}):
+            self.assertEqual(self.server.get(url).text, "123")
+            self.assertEqual(self.deliver("incomplete", "bonjour"), 403)
+            self.assertIsNone(whatsapp.settings())
+        with patch.dict(os.environ, {"WHATSAPP_VERIFY_TOKEN": ""}):
+            self.assertEqual(self.server.get(url).status_code, 403)
+
+    def test_refusal_logs_the_code_without_the_phone_number(self):
+        reply = httpx.Response(400, json={"error": {"code": 131030, "message": "212600000001 refusé"}}, request=httpx.Request("POST", "https://graph.facebook.com"))
+        refusal = httpx.HTTPStatusError("212600000001", request=reply.request, response=reply)
+        with patch.object(whatsapp.Client, "send", side_effect=refusal), self.assertLogs("cybersecassist", "WARNING") as logs:
+            self.assertEqual(self.deliver("refus", "bonjour"), 200)
+        self.assertIn("code 131030", logs.output[0])
+        self.assertNotIn("212600000001", logs.output[0])
+
+    def test_failed_delivery_is_logged_without_the_phone_number(self):
+        status = {"id": "x", "recipient_id": "212600000001", "status": "failed", "errors": [{"code": 131042, "title": "212600000001"}]}
+        payload = {"entry": [{"changes": [{"value": {"metadata": {"phone_number_id": "42"}, "statuses": [status]}}]}]}
+        client = whatsapp.Client({"ACCESS_TOKEN": "a", "PHONE_NUMBER_ID": "42"})
+        with self.assertLogs("cybersecassist", "WARNING") as logs:
+            whatsapp.handle(None, payload, client, None, None)
+        self.assertIn("131042", logs.output[0])
+        self.assertNotIn("212600000001", logs.output[0])
+
     def test_link_ask_report_and_no_approval_by_chat(self):
         self.deliver("m1", "J’ai un problème")
         self.assertIn("pas lié", self.sent[-1])

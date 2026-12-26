@@ -83,11 +83,10 @@ Pour ajouter un document : vérifier sa licence, créer son entrée sans `sha256
 
 Il faut une application Meta avec WhatsApp Cloud API et une adresse HTTPS publique.
 
-1. Définir `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` et `CYBERSEC_PUBLIC_URL`.
-2. Chez Meta, déclarer `https://<adresse>/channels/whatsapp/webhook` et le champ `messages`.
-3. Chaque personne ouvre **Réglages › WhatsApp** et envoie le code affiché au numéro du service.
-
-N’exposer que ce chemin si l’interface doit rester interne. Vérifier la version de l’API Graph (`WHATSAPP_GRAPH_VERSION`, `v23.0` par défaut) dans la documentation de Meta.
+1. Dans le fichier local `.env`, renseigner `WHATSAPP_ACCESS_TOKEN` (jeton de test), `WHATSAPP_PHONE_NUMBER_ID` (identifiant du numéro), `WHATSAPP_APP_SECRET` (clé secrète de l’application) et `WHATSAPP_VERIFY_TOKEN` (valeur aléatoire distincte à reporter chez Meta). Régler `WHATSAPP_GRAPH_VERSION` selon la version de l’application. Redémarrer l’API après chaque changement de jeton.
+2. Pour garder l’interface privée, laisser `CYBERSEC_PUBLIC_URL` vide et démarrer l’API locale. Lancer `.\.venv\Scripts\python.exe -m cybersecassist.channels.whatsapp_relay`, puis `cloudflared tunnel --url http://127.0.0.1:8787` dans un autre terminal. Seul le chemin du webhook est transmis à l’API.
+3. Chez Meta, saisir `https://<adresse-du-tunnel>/channels/whatsapp/webhook`, fournir la valeur de `WHATSAPP_VERIFY_TOKEN` et vérifier l’abonnement au champ `messages`. À chaque nouveau tunnel temporaire, mettre à jour l’adresse chez Meta. Arrêter le tunnel après les essais.
+4. Utiliser **Tester** sur le champ `messages` pour vérifier la livraison. L’exemple de Meta peut utiliser un identifiant fictif que le backend ignore. Pour une conversation réelle, vérifier que Meta permet la livraison au compte de test, puis utiliser un destinataire de test autorisé. Dans **Réglages › WhatsApp**, générer un code et envoyer `LIER` suivi d’une espace et du code au numéro du service.
 
 ## Évaluation
 

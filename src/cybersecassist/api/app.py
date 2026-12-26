@@ -1,5 +1,6 @@
 """API FastAPI et interface React. Lancer : python -m cybersecassist.api"""
 import json
+import os
 import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -367,9 +368,10 @@ def create_app(search=None, assistant=None, whatsapp_transport=None, telegram_tr
 
     @app.get("/channels/whatsapp/webhook")
     def whatsapp_verify(request: Request):
-        config, query = whatsapp.settings(), request.query_params
-        if not config or query.get("hub.mode") != "subscribe" or not secrets.compare_digest(
-                query.get("hub.verify_token", "").encode(), config["VERIFY_TOKEN"].encode()):
+        # Meta vérifie l'adresse indépendamment de la durée de vie du jeton d'envoi.
+        expected, query = os.getenv("WHATSAPP_VERIFY_TOKEN"), request.query_params
+        if not expected or query.get("hub.mode") != "subscribe" or not secrets.compare_digest(
+                query.get("hub.verify_token", "").encode(), expected.encode()):
             raise HTTPException(403, "Refusé.")
         return PlainTextResponse(query.get("hub.challenge", "")[:200])
 
@@ -409,4 +411,6 @@ def _figure_allowed(root, item, group):
 def main():
     import uvicorn
     # L’adresse des clients vient de la connexion elle-même : aucun en-tête de relais n’est cru.
-    uvicorn.run(create_app(), host=env("HOST", "127.0.0.1"), port=int(env("PORT", "8000")), proxy_headers=False, server_header=False)
+    # Le challenge Meta contient le jeton de vérification dans l'URL.
+    uvicorn.run(create_app(), host=env("HOST", "127.0.0.1"), port=int(env("PORT", "8000")),
+                proxy_headers=False, server_header=False, access_log=False)

@@ -119,6 +119,26 @@ class Client:
         return content
 
 
+def reason(exc):
+    """Cause d’un échec pour le journal : les codes de Meta seulement, car son message peut contenir le numéro."""
+    if not isinstance(exc, httpx.HTTPStatusError):
+        return type(exc).__name__
+    try:
+        error = exc.response.json()["error"]
+        return f"Meta HTTP {exc.response.status_code}, code {int(error['code'])}, sous-code {int(error.get('error_subcode') or 0)}"
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return f"Meta HTTP {exc.response.status_code}"
+
+
+def _log_status(status):
+    """Meta accepte un envoi puis signale plus tard s’il a échoué ; sans cette trace, la réponse semble partie."""
+    if status.get("status") == "failed":
+        codes = ", ".join(str(e.get("code")) for e in status.get("errors") or [] if isinstance(e.get("code"), int))
+        log.warning("Réponse WhatsApp non livrée, code Meta : %s", codes or "inconnu")
+    elif status.get("status") in ("sent", "delivered", "read"):
+        log.info("Réponse WhatsApp : %s", status["status"])
+
+
 def format_reply(message):
     if message["error"]:
         return f"Je n’ai pas pu traiter la demande. {message['error']}"
@@ -143,12 +163,14 @@ def handle(path, payload, client, jobs, report):
             value = change.get("value") or {}
             if str((value.get("metadata") or {}).get("phone_number_id")) != client.config["PHONE_NUMBER_ID"]:
                 continue
+            for status in value.get("statuses", []):
+                _log_status(status)
             for message in value.get("messages", []):
                 if message.get("id") and message.get("from") and _first_delivery(path, message["id"]):
                     try:
                         _handle_message(path, message, client, jobs, report)
                     except (httpx.HTTPError, ValueError, PermissionError, KeyError) as exc:
-                        log.warning("Message WhatsApp ignoré : %s", type(exc).__name__)
+                        log.warning("Message WhatsApp ignoré : %s", reason(exc))
 
 
 def _handle_message(path, message, client, jobs, report):
