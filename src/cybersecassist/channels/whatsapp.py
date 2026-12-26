@@ -13,6 +13,7 @@ from pathlib import Path
 
 import httpx
 
+from cybersecassist.agent.reading import spoken_text, synthesize
 from cybersecassist.agent.speech import transcribe
 from cybersecassist.api import store
 from cybersecassist.api.images import MAX_BYTES, clean_image
@@ -100,11 +101,21 @@ class Client:
 
     def __init__(self, config, transport=None):
         self.config = config
+        self.base = f"{GRAPH}/{config['VERSION']}/{config['PHONE_NUMBER_ID']}"
         self.http = httpx.Client(timeout=30, transport=transport, headers={"Authorization": f"Bearer {config['ACCESS_TOKEN']}"})
 
     def send(self, phone, text):
-        self.http.post(f"{GRAPH}/{self.config['VERSION']}/{self.config['PHONE_NUMBER_ID']}/messages", json={
+        self.http.post(f"{self.base}/messages", json={
             "messaging_product": "whatsapp", "to": phone, "type": "text", "text": {"preview_url": False, "body": text[:4000]}}).raise_for_status()
+
+    def send_voice(self, phone, sound):
+        media = self.http.post(f"{self.base}/media", data={"messaging_product": "whatsapp"},
+                               files={"file": ("reponse.ogg", sound, "audio/ogg; codecs=opus")}).raise_for_status().json()
+        if not isinstance(media, dict) or not media.get("id"):
+            raise ValueError("Identifiant du média WhatsApp absent.")
+        self.http.post(f"{self.base}/messages", json={
+            "messaging_product": "whatsapp", "to": phone, "type": "audio",
+            "audio": {"id": media["id"], "voice": True}}).raise_for_status()
 
     def media(self, identifier):
         if not re.fullmatch(r"\d{1,40}", identifier):
@@ -173,6 +184,19 @@ def handle(path, payload, client, jobs, report):
                         log.warning("Message WhatsApp ignoré : %s", reason(exc))
 
 
+def _answer(client, phone, outcome):
+    """Le texte reste disponible même si la lecture ou l’envoi du vocal échoue."""
+    client.send(phone, format_reply(outcome))
+    if outcome["error"] or not outcome["result"]:
+        return
+    try:
+        sound = synthesize(spoken_text(outcome["result"]))
+        if sound:
+            client.send_voice(phone, sound)
+    except (httpx.HTTPError, OSError, RuntimeError, ValueError, ImportError) as exc:
+        log.warning("Réponse vocale WhatsApp indisponible : %s", reason(exc))
+
+
 def _handle_message(path, message, client, jobs, report):
     phone, kind = message["from"], message.get("type")
     text = ((message.get("text") or {}).get("body") or (message.get("image") or {}).get("caption") or "").strip()[:2000]
@@ -209,4 +233,4 @@ def _handle_message(path, message, client, jobs, report):
     authorize(path, token, "session")
     identifier = store.add(path, uid, {"question": question, "attachments": ["capture"] if photo else [], "channel": "whatsapp"})
     client.send(phone, HEARD.format(text) if kind == "audio" else "Demande reçue. L’analyse peut prendre quelques minutes.")
-    jobs.submit(identifier, token, question, None, photo, lambda outcome: client.send(phone, format_reply(outcome)))
+    jobs.submit(identifier, token, question, None, photo, lambda outcome: _answer(client, phone, outcome))

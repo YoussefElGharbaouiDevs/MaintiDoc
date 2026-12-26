@@ -67,7 +67,7 @@ class ApiCase(ThreatCase):
         for login, role, group in (("employe", "employee", "finance"), ("voisin", "employee", "finance"), ("soc", "analyst", "soc"), ("rh", "analyst", "rh")):
             set_account(self.path, login, PASSWORD, role, group, admin=login == "soc")
         Model.triaged, Model.cite, Model.seen = dict(ApiCase.defaults), ["cisa/p1"], []
-        self.searches, self.sent = [], []
+        self.searches, self.sent, self.voices = [], [], []
 
         def search(question, groups, **options):
             self.searches.append((question, groups, options))
@@ -75,7 +75,17 @@ class ApiCase(ThreatCase):
 
         def meta(request):
             if request.method == "POST":
-                self.sent.append(json.loads(request.content)["text"]["body"])
+                if request.url.path.endswith("/42/media"):
+                    self.assertIn(b'name="messaging_product"\r\n\r\nwhatsapp', request.content)
+                    self.assertIn(b"audio/ogg; codecs=opus", request.content)
+                    self.assertIn(b"OggS-test", request.content)
+                    return httpx.Response(200, json={"id": "123"})
+                payload = json.loads(request.content)
+                if payload["type"] == "audio":
+                    self.assertTrue(request.url.path.endswith("/42/messages"))
+                    self.voices.append((len(self.sent), payload))
+                else:
+                    self.sent.append(payload["text"]["body"])
                 return httpx.Response(200, json={})
             if request.url.host == "graph.facebook.com":
                 return httpx.Response(200, json={"url": "https://lookaside.fbsbx.com/m", "file_size": 10})
@@ -278,18 +288,24 @@ class ApiTests(ApiCase):
 
 
 class WhatsAppTests(ApiCase):
+    def setUp(self):
+        super().setUp()
+        voice = patch.object(whatsapp, "synthesize", return_value=b"OggS-test")
+        self.speech = voice.start()
+        self.addCleanup(voice.stop)
+
     def deliver(self, identifier, text=None, secret="secret", **extra):
         item = {"id": identifier, "from": "212600000001", "type": "text", "text": {"body": text}, **extra}
         body = json.dumps({"entry": [{"changes": [{"value": {"metadata": {"phone_number_id": "42"}, "messages": [item]}}]}]}).encode()
         signature = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
         return self.server.post("/channels/whatsapp/webhook", content=body, headers={"X-Hub-Signature-256": signature}).status_code
 
-    def wait(self, count):
+    def wait(self, count, voices=0):
         for _ in range(200):
-            if len(self.sent) >= count:
+            if len(self.sent) >= count and len(self.voices) >= voices:
                 return
             time.sleep(0.05)
-        self.fail(f"{len(self.sent)} réponses : {self.sent}")
+        self.fail(f"{len(self.sent)} textes, {len(self.voices)} vocaux")
 
     def test_verification_and_signature(self):
         url = "/channels/whatsapp/webhook?hub.mode=subscribe&hub.challenge=123&hub.verify_token="
@@ -297,6 +313,17 @@ class WhatsAppTests(ApiCase):
         self.assertEqual(self.server.get(url + "faux").status_code, 403)
         self.assertEqual(self.deliver("a", "bonjour", secret="autre"), 403)
         self.assertEqual(self.sent, [])
+
+    def test_only_signed_calls_reach_call_manager(self):
+        payload = {"entry": [{"changes": [{"field": "calls", "value": {
+            "metadata": {"phone_number_id": "42"}, "calls": [{"id": "x", "event": "terminate"}]}}]}]}
+        body = json.dumps(payload).encode()
+        signature = "sha256=" + hmac.new(b"secret", body, hashlib.sha256).hexdigest()
+        with patch.object(self.app.state.calls, "receive") as receive:
+            for data, expected in [(body + b" ", 403), (body, 200)]:
+                response = self.server.post("/channels/whatsapp/webhook", content=data, headers={"X-Hub-Signature-256": signature})
+                self.assertEqual(response.status_code, expected)
+            receive.assert_called_once_with(payload, whatsapp.settings())
 
     def test_verification_does_not_enable_an_incomplete_channel(self):
         url = "/channels/whatsapp/webhook?hub.mode=subscribe&hub.challenge=123&hub.verify_token=verif"
@@ -318,7 +345,7 @@ class WhatsAppTests(ApiCase):
     def test_failed_delivery_is_logged_without_the_phone_number(self):
         status = {"id": "x", "recipient_id": "212600000001", "status": "failed", "errors": [{"code": 131042, "title": "212600000001"}]}
         payload = {"entry": [{"changes": [{"value": {"metadata": {"phone_number_id": "42"}, "statuses": [status]}}]}]}
-        client = whatsapp.Client({"ACCESS_TOKEN": "a", "PHONE_NUMBER_ID": "42"})
+        client = whatsapp.Client(whatsapp.settings())
         with self.assertLogs("cybersecassist", "WARNING") as logs:
             whatsapp.handle(None, payload, client, None, None)
         self.assertIn("131042", logs.output[0])
@@ -335,7 +362,12 @@ class WhatsAppTests(ApiCase):
         self.assertIn("inconnu ou expiré", self.sent[-1])
         self.deliver("m4", "J’ai donné mon mot de passe")
         self.deliver("m4", "J’ai donné mon mot de passe")  # Livraison en double.
-        self.wait(5)
+        self.wait(5, voices=1)
+        self.assertEqual(self.voices, [(5, {"messaging_product": "whatsapp", "to": "212600000001",
+                                           "type": "audio", "audio": {"id": "123", "voice": True}})])
+        self.speech.assert_called_once()
+        self.assertIn("Changez le mot de passe", self.speech.call_args.args[0])
+        self.assertNotIn("Guide CISA", self.speech.call_args.args[0])
         self.assertIn("gravité proposée : moyenne", self.sent[4])
         self.assertIn("Guide CISA, p. 3", self.sent[4])
         self.deliver("m5", "signaler")
@@ -350,7 +382,7 @@ class WhatsAppTests(ApiCase):
         code = self.client("employe").post("/api/whatsapp/code").json()["code"]
         self.deliver("i1", f"LIER {code}")
         self.deliver("i2", type="image", image={"id": "99", "caption": "C’est quoi ?"})
-        self.wait(3)
+        self.wait(3, voices=1)
         self.assertIn("Email asking for credentials.", self.searches[-1][0])
         self.deliver("i3", type="image", image={"id": "../secret"})
         self.assertIn("Média inconnu", self.sent[-1])
@@ -361,9 +393,28 @@ class WhatsAppTests(ApiCase):
             heard.assert_not_called()
             self.deliver("v2", f"LIER {self.client('employe').post('/api/whatsapp/code').json()['code']}")
             self.deliver("v3", type="audio", audio={"id": "99"})
-            self.wait(4)
+            self.wait(4, voices=1)
         self.assertIn("J’ai compris : « J’ai donné mon mot de passe »", self.sent[2])
         self.assertIn("gravité proposée", self.sent[3])
+        self.assertEqual(self.voices[0][0], 4)
+
+    def test_written_reply_survives_audio_failure(self):
+        outcome = {"error": None, "result": {"answer": "Étape de test", "severity": None, "uncertainties": [],
+                                             "incident": False, "sources": []}}
+        def meta(request):
+            if request.url.path.endswith("/media"):
+                return httpx.Response(400, json={"error": {"code": 131053, "message": "212600000001"}})
+            self.sent.append(json.loads(request.content)["text"]["body"])
+            return httpx.Response(200, json={})
+
+        client = whatsapp.Client(whatsapp.settings(), httpx.MockTransport(meta))
+        with self.assertLogs("cybersecassist", "WARNING") as logs:
+            whatsapp._answer(client, "212600000001", outcome)
+        self.assertIn("131053", logs.output[0])
+        self.assertNotIn("212600000001", logs.output[0])
+        self.speech.return_value = None
+        whatsapp._answer(client, "212600000001", outcome)
+        self.assertEqual(self.sent, ["Étape de test"] * 2)
 
     def test_full_queue_is_answered(self):
         code = self.client("employe").post("/api/whatsapp/code").json()["code"]
@@ -372,6 +423,7 @@ class WhatsAppTests(ApiCase):
             self.deliver("q2", "J’ai donné mon mot de passe")
         self.wait(3)
         self.assertIn("Trop de demandes", self.sent[-1])
+        self.speech.assert_not_called()
 
     def test_media_host_is_restricted(self):
         plain = whatsapp.Client(whatsapp.settings(), httpx.MockTransport(

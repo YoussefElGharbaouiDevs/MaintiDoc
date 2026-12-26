@@ -46,7 +46,7 @@ Le premier compte créé depuis la machine devient administrateur et analyste du
 
 ### Voix
 
-**Dicter** transcrit une question de 2 minutes au plus (`agent/speech.py` : Whisper chez Groq, puis Gemini) ; le texte se relit avant l’envoi. **Écouter** lit la réponse avec une voix installée sur l’appareil, sans rien envoyer. La lecture automatique se règle dans **Réglages**. Le micro exige `localhost` ou une adresse HTTPS. Les messages vocaux de Telegram et de WhatsApp sont aussi transcrits. Sur Telegram, la réponse écrite est suivie d’un message vocal, créé par une voix de Windows (`agent/reading.py`) ; sans elle, sous Docker par exemple, seul le texte est envoyé.
+**Dicter** transcrit une question de 2 minutes au plus avec Whisper chez Groq, puis Gemini en cas de besoin (`agent/speech.py`). Le texte se relit avant l’envoi. **Écouter** lit la réponse avec une voix installée sur l’appareil, sans rien envoyer. La lecture automatique se règle dans **Réglages**. Le micro exige `localhost` ou une adresse HTTPS. Les messages vocaux de Telegram et de WhatsApp sont aussi transcrits. Sur Telegram, une question vocale reçoit une réponse écrite puis vocale. Sur WhatsApp, chaque analyse réussie reçoit les deux formats. La synthèse utilise une voix de Windows (`agent/reading.py`). Sans voix disponible pour la langue de la réponse, seul le texte est envoyé.
 
 ### Tickets
 
@@ -87,6 +87,16 @@ Il faut une application Meta avec WhatsApp Cloud API et une adresse HTTPS publiq
 2. Pour garder l’interface privée, laisser `CYBERSEC_PUBLIC_URL` vide et démarrer l’API locale. Lancer `.\.venv\Scripts\python.exe -m cybersecassist.channels.whatsapp_relay`, puis `cloudflared tunnel --url http://127.0.0.1:8787` dans un autre terminal. Seul le chemin du webhook est transmis à l’API.
 3. Chez Meta, saisir `https://<adresse-du-tunnel>/channels/whatsapp/webhook`, fournir la valeur de `WHATSAPP_VERIFY_TOKEN` et vérifier l’abonnement au champ `messages`. À chaque nouveau tunnel temporaire, mettre à jour l’adresse chez Meta. Arrêter le tunnel après les essais.
 4. Utiliser **Tester** sur le champ `messages` pour vérifier la livraison. L’exemple de Meta peut utiliser un identifiant fictif que le backend ignore. Pour une conversation réelle, vérifier que Meta permet la livraison au compte de test, puis utiliser un destinataire de test autorisé. Dans **Réglages › WhatsApp**, générer un code et envoyer `LIER` suivi d’une espace et du code au numéro du service.
+
+5. Envoyer une question écrite, une capture ou un message vocal. Après l’accusé de réception, vérifier que la réponse écrite arrive avec ses sources, puis que la note vocale est lisible. Le serveur crée la note en mémoire et la transmet à Meta au format Ogg Opus mono. Les sources restent dans le texte. La commande `LIER`, les erreurs et les confirmations de signalement donnent uniquement une réponse écrite.
+
+### Appel WhatsApp entrant
+
+Sur le PC Windows qui exécute l’API, activer les appels sur le numéro WhatsApp Business dans Meta et souscrire au champ `calls` en plus de `messages`. Ajouter le téléphone personnel aux destinataires de test et le lier par message. Dans le fichier local `.env`, définir `WHATSAPP_DEMO_CALLER` avec l’indicatif international et les chiffres de ce téléphone, puis redémarrer l’API. Une valeur vide désactive la prise d’appels. Ne pas publier ce fichier.
+
+Depuis ce téléphone, appeler le numéro du service dans WhatsApp. Attendre la fin de l’accueil avant de parler. Poser une question de 30 secondes maximum puis marquer une pause. Attendre la réponse avant de reprendre la parole. Dire « au revoir » ou raccrocher pour terminer. Un seul appel est traité à la fois, pendant dix minutes au maximum. Les questions suivent le même traitement que les messages vocaux et figurent dans l’historique du compte lié. La synthèse utilise les voix locales de Windows.
+
+Le tunnel HTTPS transporte les événements Meta. Le son utilise une connexion WebRTC distincte qui nécessite une connectivité UDP vers Meta. Aucun relais TURN n’est configuré.
 
 ## Évaluation
 

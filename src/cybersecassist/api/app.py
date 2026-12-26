@@ -20,6 +20,7 @@ from cybersecassist.api import store
 from cybersecassist.api.images import MAX_BYTES as MAX_IMAGE, clean_image
 from cybersecassist.api.jobs import Jobs
 from cybersecassist.channels import telegram, whatsapp
+from cybersecassist.channels.whatsapp_calls import IncomingCalls
 from cybersecassist.domain import load_domain
 from cybersecassist.knowledge.hybrid import CORPUS_COLLECTION, PUBLIC_GROUP, CorpusIndex
 from cybersecassist.knowledge.ingest import ingested_dir
@@ -113,6 +114,7 @@ def create_app(search=None, assistant=None, whatsapp_transport=None, telegram_tr
         cipher(path.parent)  # Sans clé utilisable, l’application s’arrête ici plutôt qu’à la première demande.
         store.interrupt_unfinished(path)
         app.state.jobs = Jobs(path, assistant)
+        app.state.calls = IncomingCalls(path, app.state.jobs, whatsapp_transport)
         app.state.telegram = None
         tg_config = telegram.settings()
         if tg_config:
@@ -121,6 +123,7 @@ def create_app(search=None, assistant=None, whatsapp_transport=None, telegram_tr
         yield
         if app.state.telegram:
             app.state.telegram.close()
+        await app.state.calls.close()
         app.state.jobs.close()
         if hasattr(search, "close"):
             search.close()
@@ -385,6 +388,7 @@ def create_app(search=None, assistant=None, whatsapp_transport=None, telegram_tr
         except json.JSONDecodeError as exc:
             raise HTTPException(400, "JSON invalide.") from exc
 
+        request.app.state.calls.receive(payload, config)
         background.add_task(whatsapp.handle, path, payload, whatsapp.Client(config, whatsapp_transport), request.app.state.jobs, report_last)
         return {"ok": True}
 

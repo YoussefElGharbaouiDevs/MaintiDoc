@@ -27,6 +27,7 @@ dependencies = [
     "PyYAML>=6,<7",
     "python-dotenv>=1,<2",
     "soundfile>=0.13,<1",
+    "aiortc>=1.14,<2",
     "pywin32>=308; sys_platform == 'win32'",
 ]
 
